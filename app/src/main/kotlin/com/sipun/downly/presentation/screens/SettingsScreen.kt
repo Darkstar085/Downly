@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -230,7 +230,7 @@ fun SettingsScreen(
                     AlignedDivider(hairlineColor)
 
                     SettingsRow(
-                        icon = Icons.Rounded.Layers,
+                        icon = Icons.Rounded.BlurOn,
                         title = stringResource(R.string.liquid_glass_title),
                         subtitle = stringResource(R.string.liquid_glass_description),
                         onClick = { vm.setLiquidGlass(!state.liquidGlass) },
@@ -504,6 +504,8 @@ fun AboutScreen(
                 border = cardBorder
             ) {
                 Column {
+                    val sourceUrl = stringResource(R.string.about_source_url)
+                    val contactUrl = stringResource(R.string.about_contact_url)
                     AboutActionRow(
                         icon = ImageVector.vectorResource(R.drawable.ic_github),
                         title = stringResource(R.string.about_source_title),
@@ -513,7 +515,7 @@ fun AboutScreen(
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse(context.getString(R.string.about_source_url))
+                                        Uri.parse(sourceUrl)
                                     )
                                 )
                             } catch (_: Exception) {
@@ -532,7 +534,7 @@ fun AboutScreen(
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse(context.getString(R.string.about_contact_url))
+                                        Uri.parse(contactUrl)
                                     )
                                 )
                             } catch (_: Exception) {
@@ -650,6 +652,9 @@ fun AboutScreen(
                     border = cardBorder
                 ) {
                     Column {
+                        val upiUrl = stringResource(R.string.about_upi_url)
+                        val paypalUrl = stringResource(R.string.about_paypal_url)
+                        val kofiUrl = stringResource(R.string.about_kofi_url)
                         AboutActionRow(
                             icon = ImageVector.vectorResource(R.drawable.ic_upi),
                             title = stringResource(R.string.about_upi_title),
@@ -660,7 +665,7 @@ fun AboutScreen(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse(context.getString(R.string.about_upi_url))
+                                            Uri.parse(upiUrl)
                                         )
                                     )
                                 } catch (_: Exception) {
@@ -678,7 +683,7 @@ fun AboutScreen(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse(context.getString(R.string.about_paypal_url))
+                                            Uri.parse(paypalUrl)
                                         )
                                     )
                                 } catch (_: Exception) {
@@ -696,7 +701,7 @@ fun AboutScreen(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse(context.getString(R.string.about_kofi_url))
+                                            Uri.parse(kofiUrl)
                                         )
                                     )
                                 } catch (_: Exception) {

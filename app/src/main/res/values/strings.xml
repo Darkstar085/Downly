@@ -1,40 +1,19 @@
 <resources>
+    <!-- App & Navigation -->
     <string name="app_name">Downly</string>
     <string name="home_tagline">Your personal media saver</string>
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Make Downly work for you</string>
+    <string name="download_history">Download history</string>
+
+    <!-- Common Actions -->
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_try_again">Try again</string>
+    <string name="play_action">Play</string>
+
+    <!-- Settings & Appearance -->
     <string name="appearance_title">Appearance</string>
-    <string name="about_title">About</string>
-    <string name="about_app_title">Downly</string>
-    <string name="about_app_description">Fast and clean media downloader</string>
-    <string name="about_source_title">Open source</string>
-    <string name="about_source_description">View repository on GitHub</string>
-    <string name="about_source_url">https://github.com/Darkstar085/Downly</string>
-    <string name="about_dialog_description">A simple, reliable place for your downloads.</string>
-    <string name="about_version">Version %1$s</string>
-    <string name="about_made_with">Made with</string>
-    <string name="about_by_sipun">by Sipun</string>
-    <string name="about_get_involved">Get involved</string>
-    <string name="about_contact_title">Contact</string>
-    <string name="about_contact_description">Report bugs or suggest features</string>
-    <string name="about_contact_url">https://github.com/Darkstar085/Downly/issues</string>
-    <string name="about_license_title">License</string>
-    <string name="about_license_description">MIT open-source license</string>
-    <string name="about_support_title">Support</string>
-    <string name="about_support_description">Help keep Downly free and growing</string>
-    <string name="about_upi_title">UPI</string>
-    <string name="about_upi_description">Pay directly with any UPI app</string>
-    <string name="about_upi_url">upi://pay?pa=darkstar085@upi&amp;pn=Downly&amp;cu=INR</string>
-    <string name="about_paypal_title">PayPal</string>
-    <string name="about_paypal_description">Donate internationally via PayPal</string>
-    <string name="about_paypal_url">https://paypal.me/Sipun</string>
-    <string name="about_kofi_title">Ko-fi</string>
-    <string name="about_kofi_description">Buy me a coffee on Ko-fi</string>
-    <string name="about_kofi_url">https://ko-fi.com/darkstar085</string>
-    <string name="about_check_updates">Check for updates</string>
-    <string name="about_update_hint">Updates are verified before installing</string>
-    <string name="about_close">Close</string>
-    <string name="about_copyright">© 2026 Downly</string>
     <string name="theme_title">Theme</string>
     <string name="theme_description">System, light, or dark mode</string>
     <string name="pure_black_title">Pure black</string>
@@ -48,6 +27,8 @@
     <string name="dynamic_color_title">Dynamic color</string>
     <string name="dynamic_color_description">Material You wallpaper colors</string>
     <string name="dynamic_color_unavailable">Available on Android 12 and later</string>
+
+    <!-- Theme Selector -->
     <string name="theme_preference_title">Theme preference</string>
     <string name="theme_preference_description">Choose how Downly should appear.</string>
     <string name="theme_system">System</string>
@@ -60,70 +41,108 @@
     <string name="theme_pure_black">Pure black</string>
     <string name="theme_pure_black_description">True black surfaces for dark mode</string>
     <string name="theme_selected">Selected</string>
+
+    <!-- About & Support -->
+    <string name="about_title">About</string>
+    <string name="about_app_title">Downly</string>
+    <string name="about_app_description">Fast and clean media downloader</string>
+    <string name="about_dialog_description">Save videos, audio, and files from links.</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_check_updates">Check for updates</string>
+    <string name="about_update_hint">Updates are verified before installing</string>
+    <string name="about_get_involved">Get involved</string>
+    <string name="about_source_title">Open source</string>
+    <string name="about_source_description">View repository on GitHub</string>
+    <string name="about_source_url">https://github.com/Darkstar085/Downly</string>
+    <string name="about_contact_title">Contact</string>
+    <string name="about_contact_description">Report bugs or suggest features</string>
+    <string name="about_contact_url">https://github.com/Darkstar085/Downly/issues</string>
+    <string name="about_license_title">License</string>
+    <string name="about_license_description">MIT open-source license</string>
+    <string name="about_support_title">Support</string>
+    <string name="about_support_description">Support ongoing development</string>
+    <string name="about_upi_title">UPI</string>
+    <string name="about_upi_description">Pay directly with any UPI app</string>
+    <string name="about_upi_url">upi://pay?pa=darkstar085@upi&amp;pn=Downly&amp;cu=INR</string>
+    <string name="about_paypal_title">PayPal</string>
+    <string name="about_paypal_description">Donate internationally via PayPal</string>
+    <string name="about_paypal_url">https://paypal.me/Sipun</string>
+    <string name="about_kofi_title">Ko-fi</string>
+    <string name="about_kofi_description">Buy me a coffee on Ko-fi</string>
+    <string name="about_kofi_url">https://ko-fi.com/darkstar085</string>
+    <string name="about_close">Close</string>
+    <string name="about_made_with">Made with</string>
+    <string name="about_by_sipun">by Sipun</string>
+    <string name="about_copyright">© 2026 Downly</string>
+
+    <!-- Downloads & History -->
     <string name="clipboard_empty">Clipboard is empty</string>
-    <string name="download_history">Download history</string>
-    <string name="file_already_exists">File already exists</string>
+    <string name="download_folder">Download folder</string>
+    <string name="video_file">Video file</string>
     <string name="audio_file">Audio file</string>
     <string name="existing_video_thumbnail">Existing video thumbnail</string>
-    <string name="video_file">Video file</string>
-    <string name="download_folder">Download folder</string>
+    <string name="file_already_exists">File already exists</string>
     <string name="keep_existing">Keep existing</string>
     <string name="replace_download">Replace download</string>
-    <string name="clear_finished_failed">Clear finished and failed</string>
-    <string name="play_action">Play</string>
-    <string name="file_not_found_media_library">File not found in your media library.</string>
-    <string name="no_app_to_play_file">No app is available to play this file.</string>
     <string name="cancel_download">Cancel download</string>
     <string name="pause_download">Pause</string>
     <string name="resume_download">Resume</string>
     <string name="retry_download">Retry</string>
+    <string name="clear_finished_failed">Clear finished and failed</string>
+    <string name="file_not_found_media_library">File not found in your media library.</string>
+    <string name="no_app_to_play_file">No app is available to play this file.</string>
+
+    <!-- Battery Optimization -->
+    <string name="battery_optimization_dialog_title">Disable battery restrictions</string>
+    <string name="battery_optimization_dialog_message">Allow Downly to ignore battery optimizations so Android doesn\'t pause or stop downloads in the background.</string>
+    <string name="battery_optimization_dialog_action">Disable restrictions</string>
+
+    <!-- Updates -->
     <string name="update_checking">Checking for updates</string>
     <string name="update_checking_message">Looking for the latest Downly release…</string>
     <string name="update_check_failed">Update check failed</string>
     <string name="update_check_failed_message">Could not check GitHub Releases. Check your connection and try again.</string>
     <string name="update_up_to_date">You are already using the latest version.</string>
     <string name="update_latest_message">Downly is running the latest release.</string>
-    <string name="update_download_failed">Update download failed. Please try again.</string>
-    <string name="update_file_missing">The downloaded update is missing or failed verification. Download it again.</string>
-    <string name="update_permission_required">Allow Downly to install unknown apps to continue.</string>
-    <string name="update_install_failed">Could not start the Android installer.</string>
-    <string name="action_try_again">Try again</string>
-    <string name="action_ok">OK</string>
-    <string name="update_ready">Update ready</string>
     <string name="update_title">New Downly update</string>
+    <string name="update_ready">Update ready</string>
+    <string name="update_version_name">Downly %1$s</string>
     <string name="update_version_available">Downly %1$s is available.</string>
     <string name="update_label_download">Download</string>
     <string name="update_label_released">Released</string>
     <string name="update_whats_new">What\'s new</string>
-    <string name="update_later">Later</string>
-    <string name="update_install">Install</string>
     <string name="update_download">Download</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_downloading_title">Downloading update</string>
-    <string name="update_version_name">Downly %1$s</string>
-    <string name="action_cancel">Cancel</string>
-    <string name="update_size_unknown">—</string>
-    <string name="update_size_kb">%.0f KB</string>
-    <string name="update_size_mb">%.1f MB</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_download_failed">Update download failed. Please try again.</string>
+    <string name="update_file_missing">The downloaded update is missing or failed verification. Download it again.</string>
+    <string name="update_permission_required">Allow Downly to install unknown apps to continue.</string>
+    <string name="update_install_failed">Could not start the Android installer.</string>
     <string name="update_progress_size">%1$s / %2$s</string>
     <string name="update_progress_percent">%1$d%%</string>
+
+    <!-- Update Notifications -->
     <string name="update_notification_channel_name">App Updates</string>
     <string name="update_notification_channel_description">Notifies about Downly updates and downloads</string>
     <string name="update_notification_available_title">New update available</string>
     <string name="update_notification_available_text">Version %1$s is ready to download</string>
     <string name="update_notification_progress_text">%1$s • %2$d%%</string>
-    <string name="update_notification_downloaded_size">%1$s%2$s</string>
-    <string name="update_notification_size_separator"> / %1$s</string>
     <string name="update_notification_downloaded_title">Update downloaded</string>
     <string name="update_notification_downloaded_text">Tap to install the new Downly release</string>
+    <string name="update_notification_downloaded_size">%1$s%2$s</string>
+    <string name="update_notification_size_separator"> / %1$s</string>
     <string name="update_notification_failed_title">Update download failed</string>
-    <string name="update_notification_failed_text">Please try downloading the update again.</string>
+    <string name="update_notification_failed_text">Try downloading the update again.</string>
+
+    <!-- File Sizes -->
+    <string name="update_size_unknown">—</string>
+    <string name="update_size_kb">%.0f KB</string>
+    <string name="update_size_mb">%.1f MB</string>
     <string name="update_bytes">%1$d B</string>
     <string name="update_kilobytes">KB</string>
     <string name="update_megabytes">MB</string>
     <string name="update_gigabytes">GB</string>
     <string name="update_size_unit">%1$.1f %2$s</string>
-    <string name="battery_optimization_dialog_title">Disable Battery Restrictions</string>
-    <string name="battery_optimization_dialog_message">To prevent Android from killing or pausing downloads when the app is minimized or the screen is off, please allow ignoring battery optimizations.</string>
-    <string name="battery_optimization_dialog_action">Disable restrictions</string>
 </resources>

@@ -84,8 +84,9 @@ progress and controls available from Android notifications.
 
 ### Personalization
 
-- System, Light, Dark, and Pure Black themes.
-- Optional Android 12+ Dynamic Color using Material You wallpaper colors.
+- System, Light, and Dark themes, with a separate Pure Black toggle.
+- Custom accent color picker (with green default) and optional Android 12+ Dynamic Color.
+- Optional Liquid Glass frosted surfaces across screens, dialogs, and bottom sheets.
 - Material 3 surfaces and responsive Compose layouts.
 
 ### Updates
@@ -106,14 +107,11 @@ Build the app locally using the instructions below.
 
 ## Design
 
-Downly is built with **Jetpack Compose**, **AndroidX**, and **Material 3**.
+Downly uses **Jetpack Compose**, **AndroidX**, **Material 3**, and **Vitro** for optional frosted glass effects.
 
-The interface focuses on:
-
-- Readable typography and a clear visual hierarchy.
-- Rounded surfaces and theme-aware colors.
-- Straightforward video and audio choices.
-- A compact download history with media filters and clear file details.
+- Concentric pill buttons, custom toggles, and rounded cards that adapt to your theme and accent color.
+- Optional Liquid Glass blur overlays on dialogs and sheets.
+- Compact download history with media filters and clear file details.
 - Android-native navigation, permissions, and update installation.
 
 ---
@@ -125,15 +123,16 @@ The interface focuses on:
 | Language              | Kotlin                             |
 | UI                    | Jetpack Compose                    |
 | Design                | Material 3                         |
-| Build                 | Gradle 9.6.0 / Kotlin DSL          |
-| Android plugin        | Android Gradle Plugin 9.5.0        |
+| Build                 | Gradle 9.9.4 / Kotlin DSL          |
+| Android plugin        | Android Gradle Plugin 9.5.3        |
 | Serialization         | Kotlinx Serialization              |
 | Background work       | WorkManager                        |
 | Animations            | Lottie Compose                     |
+| Liquid glass          | Vitro 0.1.0                        |
 | Media download engine | YouTubeDL Kotlin Android artifacts |
 | Java                  | Java 17                            |
 | Minimum Android       | Android 11 / API 30                |
-| Compile / Target      | Android API 37                     |
+| Compile / Target      | Android API 37.1 / 37              |
 
 ---
 
@@ -193,24 +192,22 @@ Downly/
 
 ### Requirements
 
-- Android Studio, Android SDK 37, and Gradle 9.6.0 (via the wrapper).
+- Android Studio, Android SDK 37.1, and Gradle 9.9.4 (via the wrapper).
 - JDK 17.
 - Android 11 or later (API 30+).
-- The Downly YouTubeDL Kotlin artifacts must be available in the local Maven repository before
-  Gradle can resolve them.
+- The Downly YouTubeDL Kotlin artifacts installed in your local Maven repository.
 
 ### Prepare dependencies
 
-The app currently resolves these artifacts from `mavenLocal()`, not Maven Central:
+The app resolves these artifacts from `mavenLocal()`, not Maven Central:
 
-- `io.github.darkstar085.youtubedl-kotlin:library:1.0.2`
-- `io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.2`
-- `io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.2`
+- `io.github.darkstar085.youtubedl-kotlin:library:1.0.3`
+- `io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.3`
+- `io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.3`
 
-Publish the corresponding `library`, `ffmpeg`, and `aria2c` modules from the matching
-`youtubedl-kotlin` source project to your local Maven repository before building. A fresh clone does
-not include these Maven artifacts. CI builds need the same artifacts installed or made available
-from a remote Maven repository.
+Publish the `library`, `ffmpeg`, and `aria2c` modules from the matching `youtubedl-kotlin`
+repository to `mavenLocal()` before building. A fresh clone does not include them, and CI installs
+the same artifacts before compiling.
 
 ### Build a debug APK
 
@@ -249,7 +246,7 @@ Downly is licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Downly — Your personal media saver.**
+**Downly:** Your personal media saver.
 
 Made with ❤️ by Sipun.
 
