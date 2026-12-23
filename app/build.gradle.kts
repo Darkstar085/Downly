@@ -21,7 +21,9 @@ fun signingValue(propertyName: String, environmentName: String): String? =
 android {
     namespace = "com.sipun.downly"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -95,7 +97,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
     implementation(libs.androidx.compose.ui)
@@ -107,9 +109,9 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation("io.github.darkstar085.youtubedl-kotlin:library:1.0.2")
-    implementation("io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.2")
-    implementation("io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.2")
+    implementation("io.github.darkstar085.youtubedl-kotlin:library:1.0.3")
+    implementation("io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.3")
+    implementation("io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.3")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
