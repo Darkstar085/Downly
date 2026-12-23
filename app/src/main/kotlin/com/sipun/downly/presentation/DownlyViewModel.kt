@@ -132,8 +132,15 @@ class DownlyViewModel : ViewModel() {
             }
             val settings =
                 appContext!!.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
-            val savedTheme = settings.getString("theme_mode", "System") ?: "System"
+            val rawSavedTheme = settings.getString("theme_mode", "System") ?: "System"
+            val migratedPureBlack = rawSavedTheme == "Pure Black"
+            val savedTheme = if (migratedPureBlack) "Dark" else rawSavedTheme
+            val pureBlack = settings.getBoolean("pure_black", migratedPureBlack)
             val dynamicColor = settings.getBoolean("dynamic_color", false)
+            val accentColorHex = settings.getString("accent_color_hex", "#22C55E")
+                ?.takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) }
+                ?.uppercase(Locale.ROOT)
+                ?: "#22C55E"
             val downloadSettings = readDownloadSettings(settings)
             val restoredHistory = filterCancelled(readHistory(appContext!!))
             val rawPrompt = readDuplicatePrompt(appContext!!)
@@ -143,7 +150,9 @@ class DownlyViewModel : ViewModel() {
             }
             _state.value = _state.value.copy(
                 themeMode = savedTheme,
+                pureBlack = pureBlack,
                 dynamicColor = dynamicColor,
+                accentColorHex = accentColorHex,
                 downloadSettings = downloadSettings,
                 history = restoredHistory,
                 duplicatePrompt = restoredDuplicatePrompt
@@ -231,18 +240,36 @@ class DownlyViewModel : ViewModel() {
     fun setIsSearchActive(value: Boolean) = mutate { copy(isSearchActive = value) }
 
     fun setThemeMode(value: String) {
-        mutate { copy(themeMode = value) }
+        val normalized = if (value == "Pure Black") "Dark" else value
+        mutate { copy(themeMode = normalized) }
         appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
             ?.edit()
-            ?.putString("theme_mode", value)
+            ?.putString("theme_mode", normalized)
+            ?.putBoolean("pure_black", _state.value.pureBlack)
             ?.putBoolean("dynamic_color", _state.value.dynamicColor)
+            ?.putString("accent_color_hex", _state.value.accentColorHex)
             ?.apply()
+    }
+
+    fun setPureBlack(value: Boolean) {
+        mutate { copy(pureBlack = value) }
+        appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean("pure_black", value)?.apply()
     }
 
     fun setDynamicColor(value: Boolean) {
         mutate { copy(dynamicColor = value) }
         appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
             ?.edit()?.putBoolean("dynamic_color", value)?.apply()
+    }
+
+    fun setAccentColorHex(value: String) {
+        val normalized = value.trim().uppercase(Locale.ROOT).let {
+            if (it.matches(Regex("^#[0-9A-F]{6}$"))) it else "#22C55E"
+        }
+        mutate { copy(accentColorHex = normalized) }
+        appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
+            ?.edit()?.putString("accent_color_hex", normalized)?.apply()
     }
 
     fun initialize() {
