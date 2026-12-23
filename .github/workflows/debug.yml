@@ -127,6 +127,8 @@ jobs:
     name: Test and build debug APK
     needs: verify-local-maven
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Downly
         uses: actions/checkout@v7
@@ -202,36 +204,18 @@ jobs:
 
       - name: Build debug APK
         working-directory: Downly
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: python3 .github/scripts/debug.py build
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Install Telegram uploader dependency
-        run: python -m pip install telethon
-
-      - name: Send debug APK to Telegram
+      - name: Package debug APK
         working-directory: Downly
         env:
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          set -euo pipefail
-          apk="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$apk" || {
-            echo "::error::Debug APK not found"
-            exit 1
-          }
-          version_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
-          test -n "$version_name" || {
-            echo "::error::Could not read app versionName from app/build.gradle.kts"
-            exit 1
-          }
-          short_sha="${GITHUB_SHA:0:7}"
-          renamed_apk="app/build/outputs/apk/debug/Downly_v${version_name}-${short_sha}.apk"
-          mv "$apk" "$renamed_apk"
-          python .github/scripts/telegram.py "$renamed_apk" "Downly Debug APK v${version_name} (${short_sha})"
+          GITHUB_SHA: ${{ github.sha }}
+        run: python3 .github/scripts/debug.py package
+
+      - name: Publish debug pre-release
+        working-directory: Downly
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: python3 .github/scripts/debug.py release

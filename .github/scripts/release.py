@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
+import html
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib import request
 
 def run(command):
     print("$ " + " ".join(command), flush=True)
@@ -117,28 +119,106 @@ def release():
         raise SystemExit(f"Release {tag} already exists. Bump app version before publishing.")
     run(["gh", "release", "create", tag, str(apk), str(manifest_file), "--repo", repo, "--title", f"Downly {version_info()[0]}", "--notes-file", "RELEASE_NOTES.md", "--latest"])
 
-def telegram():
-    import urllib.request
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    chat_id = os.environ.get("RELEASE_CHAT_ID")
-    apk = apk_path()
+def split_messages(lines, max_chars=3300):
+    chunks, current, current_length = [], [], 0
+    for line in lines:
+        parts = [line[i:i + max_chars] for i in range(0, len(line), max_chars)] or [""]
+        for part in parts:
+            if current and current_length + len(part) + 1 > max_chars:
+                chunks.append("\n".join(current))
+                current, current_length = [], 0
+            current.append(part)
+            current_length += len(part) + 1
+    if current:
+        chunks.append("\n".join(current))
+    return chunks
+
+def notify():
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
-        raise SystemExit("Telegram release secrets are not configured.")
-    if not apk.is_file():
-        raise SystemExit(f"Release APK is missing: {apk}")
-    _, tag, _ = version_info()
-    boundary = "----DownlyReleaseBoundary"
-    fields = {"chat_id": chat_id, "caption": f"Downly {version_info()[0]} is available.\nhttps://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/tag/{tag}"}
-    chunks = []
-    for key, value in fields.items():
-        chunks.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n".encode())
-    chunks.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{apk.name}\"\r\nContent-Type: application/vnd.android.package-archive\r\n\r\n".encode() + apk.read_bytes() + f"\r\n--{boundary}--\r\n".encode())
-    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendDocument", data=b"".join(chunks), headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
-    with urllib.request.urlopen(req, timeout=900) as response:
-        data = json.loads(response.read().decode("utf-8"))
-    if not data.get("ok"):
-        raise RuntimeError("Telegram release upload failed.")
-    print("Release APK sent through Telegram.")
+        print("Skipping Telegram notification (TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set).")
+        return
+
+    version, tag, _ = version_info()
+    repo = os.environ["GITHUB_REPOSITORY"]
+    previous = next((item for item in release_tags() if item != tag), "")
+    prev_version = previous.lstrip("v")
+    version_line = (
+        f"<code>{html.escape(prev_version)}</code> ➜ <code>{html.escape(version)}</code>"
+        if prev_version
+        else f"<code>{html.escape(version)}</code>"
+    )
+
+    notes_path = Path("RELEASE_NOTES.md")
+    bullets = []
+    skip_prefixes = ("prepare downly", "update apk download badge", "commit generated download json")
+    if notes_path.is_file():
+        for line in notes_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("- "):
+                item = stripped[2:].strip()
+                if item.lower().startswith(skip_prefixes):
+                    continue
+                bullets.append(f"• {html.escape(item)}")
+
+    if not bullets:
+        bullets = ["• Bug fixes and performance improvements"]
+    elif len(bullets) > 8:
+        extra = len(bullets) - 8
+        bullets = bullets[:8] + [f"• <i>…and {extra} more improvements</i>"]
+
+    changelog_chunks = split_messages(bullets)
+    target = apk_path()
+    size_line = (
+        f"\n📦 <b>APK Size:</b> <code>{target.stat().st_size / (1024 * 1024):.1f} MB</code>"
+        if target.is_file()
+        else ""
+    )
+
+    header = (
+        "⬇️ <b>Downly Update Available!</b>\n\n"
+        "<i>A new version of Downly is ready to download.</i>\n\n"
+        f"🚀 <b>Version:</b> {version_line}"
+        f"{size_line}\n\n"
+    )
+    messages = [
+        header + "📝 <b>What's New</b>\n" + changelog_chunks[0],
+        *[
+            f"📝 <b>What's New (continued {index}/{len(changelog_chunks) - 1})</b>\n\n{chunk}"
+            for index, chunk in enumerate(changelog_chunks[1:], start=1)
+        ],
+    ]
+
+    for index, message in enumerate(messages):
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if index == 0:
+            payload["reply_markup"] = {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": f"⬇️ Download v{version}",
+                            "url": f"https://github.com/{repo}/releases/tag/{tag}",
+                        }
+                    ]
+                ]
+            }
+        req = request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with request.urlopen(req, timeout=20) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            if not body.get("ok"):
+                raise SystemExit(f"Telegram API error: {body}")
+    print("Telegram update notification sent.")
 
 if __name__ == "__main__":
     stage = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -148,5 +228,5 @@ if __name__ == "__main__":
     elif stage == "notes": notes()
     elif stage == "manifest": manifest()
     elif stage == "release": release()
-    elif stage == "telegram": telegram()
-    else: raise SystemExit("Usage: release.py {validate|build|verify|notes|manifest|release|telegram} [version]")
+    elif stage == "notify": notify()
+    else: raise SystemExit("Usage: release.py {validate|build|verify|notes|manifest|release|notify} [version]")
