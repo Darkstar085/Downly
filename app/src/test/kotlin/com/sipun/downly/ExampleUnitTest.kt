@@ -20,14 +20,6 @@ class ExampleUnitTest {
 
     @Test
     fun testLottieJsonFiles() {
-        val downloadFile = File("src/main/res/raw/about_download.json")
-        assertTrue(
-            "about_download.json should exist: ${downloadFile.absolutePath}",
-            downloadFile.exists()
-        )
-        val downloadJson = downloadFile.readText()
-        assertNotNull(JSONObject(downloadJson))
-
         val heartFile = File("src/main/res/raw/about_heart.json")
         assertTrue("about_heart.json should exist: ${heartFile.absolutePath}", heartFile.exists())
         val heartJson = heartFile.readText()

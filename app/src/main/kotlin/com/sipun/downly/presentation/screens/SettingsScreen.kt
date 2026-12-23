@@ -7,51 +7,87 @@ import android.widget.ImageView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -64,399 +100,185 @@ import com.sipun.downly.BuildConfig
 import com.sipun.downly.R
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.theme.AccentColorPresets
 import com.sipun.downly.presentation.theme.DownlyUiShapes
+import com.sipun.downly.presentation.theme.contrastContentColor
 import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.downlyDialogBorder
+import com.sipun.downly.presentation.theme.parseAccentColor
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private const val MIT_LICENSE_TEXT = """MIT License
+
+Copyright (c) 2026 S I P U N
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
 @Composable
 fun SettingsScreen(
     state: ScreenState,
     vm: DownlyViewModel,
     modifier: Modifier,
-    onCheckForUpdates: () -> Unit = {}
+    onOpenAbout: () -> Unit = {}
 ) {
     var showThemePreferences by remember { mutableStateOf(false) }
-    var showAboutDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    val darkTheme = when (state.themeMode) {
+        "Light" -> false
+        "Dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+    val dynamicEnabled = state.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val selectedThemeIcon = when (state.themeMode) {
         "Light" -> Icons.Rounded.LightMode
-        "Dark", "Pure Black" -> Icons.Rounded.DarkMode
+        "Dark" -> Icons.Rounded.DarkMode
         else -> Icons.Rounded.BrightnessAuto
     }
     val selectedThemeName = when (state.themeMode) {
         "Light" -> stringResource(R.string.theme_light)
         "Dark" -> stringResource(R.string.theme_dark)
-        "Pure Black" -> stringResource(R.string.theme_pure_black)
-        else -> stringResource(R.string.theme_system_default)
+        else -> stringResource(R.string.theme_system)
     }
+    val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val cardBorder = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.appearance_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp)
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SectionLabel(stringResource(R.string.appearance_title))
 
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateContentSize(),
-                shape = DownlyUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = downlyCardBorder()
+                border = cardBorder
             ) {
                 Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showThemePreferences = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Icon(
-                                selectedThemeIcon,
-                                contentDescription = null,
-                                modifier = Modifier.padding(11.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                    SettingsRow(
+                        icon = selectedThemeIcon,
+                        title = stringResource(R.string.theme_title),
+                        subtitle = stringResource(R.string.theme_description),
+                        onClick = { showThemePreferences = true },
+                        trailing = {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                                )
+                            ) {
+                                Text(
+                                    selectedThemeName,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.theme_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                stringResource(R.string.theme_description),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Text(
-                                if (state.themeMode == "System") stringResource(R.string.theme_system) else selectedThemeName,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
+                    )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Icon(
-                                Icons.Rounded.Palette,
-                                contentDescription = null,
-                                modifier = Modifier.padding(11.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    AlignedDivider(hairlineColor)
+
+                    SettingsRow(
+                        icon = Icons.Rounded.Contrast,
+                        title = stringResource(R.string.pure_black_title),
+                        subtitle = stringResource(
+                            if (darkTheme) R.string.pure_black_description
+                            else R.string.pure_black_unavailable
+                        ),
+                        enabled = darkTheme,
+                        onClick = { if (darkTheme) vm.setPureBlack(!state.pureBlack) },
+                        trailing = {
+                            Switch(
+                                checked = state.pureBlack && darkTheme,
+                                onCheckedChange = vm::setPureBlack,
+                                enabled = darkTheme
                             )
                         }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.dynamic_color_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                stringResource(
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) R.string.dynamic_color_description
-                                    else R.string.dynamic_color_unavailable
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    SettingsRow(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.dynamic_color_title),
+                        subtitle = stringResource(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) R.string.dynamic_color_description
+                            else R.string.dynamic_color_unavailable
+                        ),
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                        trailing = {
+                            Switch(
+                                checked = state.dynamicColor,
+                                onCheckedChange = vm::setDynamicColor,
+                                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                             )
                         }
-                        Switch(
-                            checked = state.dynamicColor,
-                            onCheckedChange = vm::setDynamicColor,
-                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        )
-                    }
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    AccentColorPickerSection(
+                        selectedHex = state.accentColorHex,
+                        enabled = !dynamicEnabled,
+                        onSelectHex = vm::setAccentColorHex
+                    )
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.about_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 4.dp)
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SectionLabel(stringResource(R.string.about_title))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = DownlyUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = downlyCardBorder()
+                border = cardBorder
             ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAboutDialog = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Icon(
-                                Icons.Rounded.Info,
-                                contentDescription = null,
-                                modifier = Modifier.padding(11.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.about_app_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                stringResource(R.string.about_app_description),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                SettingsRow(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.about_app_title),
+                    subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                    onClick = onOpenAbout,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(context.getString(R.string.about_source_url))
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Icon(
-                                Icons.Rounded.Code,
-                                contentDescription = null,
-                                modifier = Modifier.padding(11.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.about_source_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                stringResource(R.string.about_source_description),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                )
             }
         }
-    }
 
-    if (showAboutDialog) {
-        Dialog(
-            onDismissRequest = { showAboutDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(0.82f),
-                shape = DownlyUiShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
-                border = downlyCardBorder(),
-                tonalElevation = 0.dp,
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AndroidView(
-                        factory = { viewContext ->
-                            ImageView(viewContext).apply {
-                                setImageDrawable(
-                                    viewContext.packageManager.getApplicationIcon(viewContext.packageName)
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                    )
-                    Text(
-                        stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        stringResource(R.string.about_dialog_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    val primaryColor = MaterialTheme.colorScheme.primary
-                    val dynamicProperties = rememberLottieDynamicProperties(
-                        rememberLottieDynamicProperty(
-                            LottieProperty.COLOR,
-                            primaryColor.toArgb(),
-                            "**"
-                        )
-                    )
-
-                    val heartColor = Color(0xFFFF4B4B)
-                    val heartDynamicProperties = rememberLottieDynamicProperties(
-                        rememberLottieDynamicProperty(
-                            LottieProperty.COLOR,
-                            heartColor.toArgb(),
-                            "**"
-                        )
-                    )
-
-                    val downloadComposition by rememberLottieComposition(
-                        LottieCompositionSpec.RawRes(
-                            R.raw.about_download
-                        )
-                    )
-                    val downloadProgress by animateLottieCompositionAsState(
-                        composition = downloadComposition,
-                        iterations = LottieConstants.IterateForever,
-                        isPlaying = true,
-                        restartOnPlay = true
-                    )
-                    if (downloadComposition != null) {
-                        LottieAnimation(
-                            composition = downloadComposition,
-                            progress = { downloadProgress },
-                            contentScale = ContentScale.Fit,
-                            dynamicProperties = dynamicProperties,
-                            modifier = Modifier.size(width = 160.dp, height = 90.dp)
-                        )
-                    } else {
-                        Box(modifier = Modifier.size(width = 160.dp, height = 90.dp))
-                    }
-                    Surface(
-                        onClick = {
-                            onCheckForUpdates()
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = downlyCardBorder()
-                    ) {
-                        Text(
-                            stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            stringResource(R.string.about_made_with),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val heartComposition by rememberLottieComposition(
-                            LottieCompositionSpec.RawRes(
-                                R.raw.about_heart
-                            )
-                        )
-                        val heartProgress by animateLottieCompositionAsState(
-                            composition = heartComposition,
-                            iterations = LottieConstants.IterateForever,
-                            isPlaying = true,
-                            restartOnPlay = true
-                        )
-                        if (heartComposition != null) {
-                            LottieAnimation(
-                                composition = heartComposition,
-                                progress = { heartProgress },
-                                contentScale = ContentScale.Fit,
-                                dynamicProperties = heartDynamicProperties,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        } else {
-                            Box(modifier = Modifier.size(26.dp))
-                        }
-                        Text(
-                            stringResource(R.string.about_by_sipun),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        }
+        Spacer(Modifier.height(12.dp))
     }
 
     if (showThemePreferences) {
@@ -512,19 +334,741 @@ fun SettingsScreen(
                             showThemePreferences = false
                         }
                     )
-                    ThemeOption(
-                        title = stringResource(R.string.theme_pure_black),
-                        description = stringResource(R.string.theme_pure_black_description),
-                        icon = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
-                        selected = state.themeMode == "Pure Black",
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutScreen(
+    modifier: Modifier = Modifier,
+    onCheckForUpdates: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    var showSupportSheet by remember { mutableStateOf(false) }
+    var showLicenseSheet by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
+    val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val cardBorder = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = cardBorder
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(primary.copy(alpha = 0.14f), Color.Transparent),
+                                radius = 620f
+                            )
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AndroidView(
+                            factory = { viewContext ->
+                                ImageView(viewContext).apply {
+                                    setImageDrawable(
+                                        viewContext.packageManager.getApplicationIcon(viewContext.packageName)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                        )
+                        Text(
+                            stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = primary.copy(alpha = 0.14f),
+                            border = BorderStroke(0.75.dp, primary.copy(alpha = 0.30f))
+                        ) {
+                            Text(
+                                stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primary
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.about_dialog_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Surface(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = primary.copy(alpha = 0.08f),
+                            border = BorderStroke(0.85.dp, primary.copy(alpha = 0.24f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(19.dp))
+                                    .background(primary.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        stringResource(R.string.about_check_updates),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primary
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                stringResource(R.string.about_update_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionLabel(stringResource(R.string.about_get_involved))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = cardBorder
+            ) {
+                Column {
+                    AboutActionRow(
+                        icon = ImageVector.vectorResource(R.drawable.ic_github),
+                        title = stringResource(R.string.about_source_title),
+                        subtitle = stringResource(R.string.about_source_description),
                         onClick = {
-                            vm.setThemeMode("Pure Black")
-                            showThemePreferences = false
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(context.getString(R.string.about_source_url))
+                                    )
+                                )
+                            }
+                        }
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    AboutActionRow(
+                        icon = Icons.Rounded.BugReport,
+                        title = stringResource(R.string.about_contact_title),
+                        subtitle = stringResource(R.string.about_contact_description),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(context.getString(R.string.about_contact_url))
+                                    )
+                                )
+                            }
+                        }
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    AboutActionRow(
+                        icon = Icons.Rounded.Favorite,
+                        title = stringResource(R.string.about_support_title),
+                        subtitle = stringResource(R.string.about_support_description),
+                        onClick = { showSupportSheet = true }
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    AboutActionRow(
+                        icon = Icons.Rounded.Description,
+                        title = stringResource(R.string.about_license_title),
+                        subtitle = stringResource(R.string.about_license_description),
+                        onClick = { showLicenseSheet = true },
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(32.dp)
+                                        .background(hairlineColor)
+                                )
+                                Text(
+                                    stringResource(R.string.about_copyright),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     )
                 }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 24.dp, bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    stringResource(R.string.about_made_with),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val heartDynamicProperties = rememberLottieDynamicProperties(
+                    rememberLottieDynamicProperty(
+                        LottieProperty.COLOR,
+                        Color(0xFFFF4B4B).toArgb(),
+                        "**"
+                    )
+                )
+                val heartComposition by rememberLottieComposition(
+                    LottieCompositionSpec.RawRes(R.raw.about_heart)
+                )
+                val heartProgress by animateLottieCompositionAsState(
+                    composition = heartComposition,
+                    iterations = LottieConstants.IterateForever,
+                    isPlaying = true,
+                    restartOnPlay = true
+                )
+                if (heartComposition != null) {
+                    LottieAnimation(
+                        composition = heartComposition,
+                        progress = { heartProgress },
+                        contentScale = ContentScale.Fit,
+                        dynamicProperties = heartDynamicProperties,
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else {
+                    Spacer(Modifier.width(24.dp))
+                }
+                Text(
+                    stringResource(R.string.about_by_sipun),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (showSupportSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSupportSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    stringResource(R.string.about_support_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                    border = cardBorder
+                ) {
+                    Column {
+                        AboutActionRow(
+                            icon = ImageVector.vectorResource(R.drawable.ic_upi),
+                            title = stringResource(R.string.about_upi_title),
+                            subtitle = stringResource(R.string.about_upi_description),
+                            onClick = {
+                                showSupportSheet = false
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("upi://pay?pa=darkstar085@upi&pn=Downly&cu=INR")
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                        AlignedDivider(hairlineColor)
+                        AboutActionRow(
+                            icon = ImageVector.vectorResource(R.drawable.ic_paypal),
+                            title = stringResource(R.string.about_paypal_title),
+                            subtitle = stringResource(R.string.about_paypal_description),
+                            onClick = {
+                                showSupportSheet = false
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://paypal.me/Sipun"))
+                                    )
+                                }
+                            }
+                        )
+                        AlignedDivider(hairlineColor)
+                        AboutActionRow(
+                            icon = ImageVector.vectorResource(R.drawable.ic_kofi),
+                            title = stringResource(R.string.about_kofi_title),
+                            subtitle = stringResource(R.string.about_kofi_description),
+                            onClick = {
+                                showSupportSheet = false
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/darkstar085"))
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+                SheetCloseButton(primary = primary, onClick = { showSupportSheet = false })
+            }
+        }
+    }
+
+    if (showLicenseSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLicenseSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    stringResource(R.string.about_license_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                    border = cardBorder
+                ) {
+                    Text(
+                        MIT_LICENSE_TEXT,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                SheetCloseButton(primary = primary, onClick = { showLicenseSheet = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetCloseButton(primary: Color, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = primary.copy(alpha = 0.14f),
+            contentColor = primary
+        ),
+        border = BorderStroke(0.85.dp, primary.copy(alpha = 0.24f)),
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
+    ) {
+        Text(
+            stringResource(R.string.about_close),
+            fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+@Composable
+private fun AccentColorPickerSection(
+    selectedHex: String,
+    enabled: Boolean,
+    onSelectHex: (String) -> Unit
+) {
+    val activeColor = remember(selectedHex) { parseAccentColor(selectedHex) }
+    val normalizedHex = selectedHex.uppercase(Locale.ROOT)
+    val hsv = remember(activeColor) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(activeColor.toArgb(), it) }
+    }
+    var hue by remember(normalizedHex) { mutableFloatStateOf(hsv[0]) }
+    val hueStops = remember {
+        (0..360 step 30).map { h ->
+            Color(android.graphics.Color.HSVToColor(floatArrayOf(h.toFloat(), 0.78f, 0.92f)))
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    stringResource(R.string.accent_color_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    stringResource(
+                        if (enabled) R.string.accent_color_description
+                        else R.string.accent_color_dynamic_hint
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Surface(
+                shape = CircleShape,
+                color = activeColor.copy(alpha = 0.14f),
+                border = BorderStroke(0.85.dp, activeColor.copy(alpha = 0.30f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(activeColor)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                    )
+                    Text(
+                        normalizedHex,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AccentColorPresets.forEach { (hex, preset) ->
+                val selected = normalizedHex.equals(hex, ignoreCase = true)
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .background(preset.copy(alpha = 0.14f))
+                                    .border(2.dp, preset, CircleShape)
+                            } else Modifier
+                        )
+                        .clickable(enabled = enabled) { onSelectHex(hex) }
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(preset)
+                            .border(
+                                0.85.dp,
+                                if (selected) Color.White.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = stringResource(R.string.theme_selected),
+                                tint = contrastContentColor(preset),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .then(
+                    if (enabled) {
+                        Modifier
+                            .pointerInput(Unit) {
+                                detectTapGestures { offset ->
+                                    val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    val nextHue = fraction * 360f
+                                    hue = nextHue
+                                    onSelectHex(hueToHex(nextHue))
+                                }
+                            }
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures { change, _ ->
+                                    change.consume()
+                                    val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    val nextHue = fraction * 360f
+                                    hue = nextHue
+                                    onSelectHex(hueToHex(nextHue))
+                                }
+                            }
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val density = LocalDensity.current
+            val trackWidthPx = with(density) { (maxWidth - 26.dp).toPx().coerceAtLeast(0f) }
+            val thumbOffsetX = ((hue / 360f).coerceIn(0f, 1f) * trackWidthPx).roundToInt()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(Brush.horizontalGradient(hueStops))
+                    .border(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(thumbOffsetX, 0) }
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(2.5.dp, Color.White, CircleShape)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(activeColor)
+            )
+        }
+    }
+}
+
+private fun hueToHex(hue: Float): String {
+    val rgb = android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), 0.78f, 0.92f))
+    return String.format(Locale.ROOT, "#%06X", rgb and 0xFFFFFF)
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp)
+    )
+}
+
+@Composable
+private fun AlignedDivider(color: Color) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+        thickness = 0.75.dp,
+        color = color
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .alpha(if (enabled) 1f else 0.55f)
+        .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (trailing != null) trailing()
+    }
+}
+
+@Composable
+private fun AboutActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(46.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primary
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (trailing != null) trailing()
     }
 }
 
@@ -537,7 +1081,8 @@ private fun ThemeOption(
     onClick: () -> Unit
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else MaterialTheme.colorScheme.surface,
         animationSpec = tween(180),
         label = "theme_option_container"
     )
@@ -565,7 +1110,7 @@ private fun ThemeOption(
                 else MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    androidx.compose.runtime.CompositionLocalProvider(
+                    CompositionLocalProvider(
                         androidx.compose.material3.LocalContentColor provides
                                 (if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                     ) {

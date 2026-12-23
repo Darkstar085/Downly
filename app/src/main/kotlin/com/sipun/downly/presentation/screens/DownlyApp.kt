@@ -216,12 +216,17 @@ fun DownlyApp(
     LaunchedEffect(state.duplicatePrompt?.recordId) {
         if (state.duplicatePrompt != null) showBatteryPrompt = false
     }
-    BackHandler(enabled = state.tab != 0) { vm.setTab(0) }
+    BackHandler(enabled = state.tab != 0) {
+        vm.setTab(if (state.tab == 3) 2 else 0)
+    }
 
     val darkTheme = when (state.themeMode) {
         "Light" -> false
-        "Dark", "Pure Black" -> true
+        "Dark" -> true
         else -> isSystemInDarkTheme()
+    }
+    val accentColor = remember(state.accentColorHex) {
+        com.sipun.downly.presentation.theme.parseAccentColor(state.accentColorHex)
     }
 
     val view = androidx.compose.ui.platform.LocalView.current
@@ -238,7 +243,8 @@ fun DownlyApp(
     DownlyTheme(
         darkTheme = darkTheme,
         dynamicColor = state.dynamicColor,
-        pureBlack = state.themeMode == "Pure Black"
+        pureBlack = state.pureBlack,
+        accentColor = accentColor
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -246,7 +252,7 @@ fun DownlyApp(
                 TopAppBar(
                     navigationIcon = {
                         if (state.tab != 0) {
-                            IconButton(onClick = { vm.setTab(0) }) {
+                            IconButton(onClick = { vm.setTab(if (state.tab == 3) 2 else 0) }) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Back"
@@ -260,6 +266,7 @@ fun DownlyApp(
                                 when (state.tab) {
                                     1 -> "Downloads"
                                     2 -> stringResource(R.string.settings_title)
+                                    3 -> stringResource(R.string.about_title)
                                     else -> "Downly"
                                 },
                                 fontWeight = FontWeight.ExtraBold
@@ -268,6 +275,7 @@ fun DownlyApp(
                                 when (state.tab) {
                                     1 -> "Active and completed downloads"
                                     2 -> stringResource(R.string.settings_subtitle)
+                                    3 -> stringResource(R.string.about_app_description)
                                     else -> stringResource(R.string.home_tagline)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -319,11 +327,16 @@ fun DownlyApp(
                 when (tab) {
                     0 -> DownloadScreen(state, vm, Modifier.padding(padding))
                     1 -> ActivityScreen(state, vm, Modifier.padding(padding))
-                    else -> SettingsScreen(
+                    2 -> SettingsScreen(
                         state,
                         vm,
                         Modifier.padding(padding),
-                        onCheckForUpdates = { requestAnotherUpdateCheck = true })
+                        onOpenAbout = { vm.setTab(3) }
+                    )
+                    else -> AboutScreen(
+                        modifier = Modifier.padding(padding),
+                        onCheckForUpdates = { requestAnotherUpdateCheck = true }
+                    )
                 }
             }
         }

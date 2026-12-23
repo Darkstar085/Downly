@@ -21,14 +21,6 @@ class ExampleInstrumentedTest {
     fun testLoadLottieCompositions() {
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
 
-        val downloadResult =
-            LottieCompositionFactory.fromRawResSync(appContext, R.raw.about_download)
-        assertNotNull("about_download composition should not be null", downloadResult.value)
-        assertNull(
-            "about_download should have no exception: ${downloadResult.exception?.message}",
-            downloadResult.exception
-        )
-
         val heartResult = LottieCompositionFactory.fromRawResSync(appContext, R.raw.about_heart)
         assertNotNull("about_heart composition should not be null", heartResult.value)
         assertNull(
