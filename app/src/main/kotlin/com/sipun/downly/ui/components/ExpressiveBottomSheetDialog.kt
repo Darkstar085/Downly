@@ -11,30 +11,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
-import com.sipun.downly.presentation.theme.isDownlyGlassActive
-import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
-import com.sipun.downly.presentation.theme.rememberGlassCardTint
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
+import com.sipun.downly.presentation.theme.DownlyUiShapes
 
 @Composable
 fun ExpressiveBottomSheetDialog(
@@ -48,31 +41,25 @@ fun ExpressiveBottomSheetDialog(
     icon: @Composable (() -> Unit)? = null,
     content: @Composable (() -> Unit)? = null,
 ) {
-    val useGlass = isDownlyGlassActive()
-    val sheetContent: @Composable () -> Unit = {
+    val primary = MaterialTheme.colorScheme.primary
+    DownlyGlassDialogOverlay(
+        onDismissRequest = onDismiss,
+        shape = DownlyUiShapes.dialog,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = if (useGlass) 16.dp else 28.dp),
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            if (!useGlass) {
-                Box(
-                    modifier = Modifier
-                        .width(44.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                )
-            }
-
             if (icon != null) {
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     icon()
@@ -82,11 +69,11 @@ fun ExpressiveBottomSheetDialog(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
@@ -106,87 +93,32 @@ fun ExpressiveBottomSheetDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(
+                DownlyConcentricButton(
                     onClick = onDismissClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp),
-                    shape = RoundedCornerShape(27.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                    )
+                    modifier = Modifier.weight(1f),
+                    neutral = true
                 ) {
                     Text(
                         dismissText,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
                 }
-                Button(
+                DownlyConcentricButton(
                     onClick = onConfirm,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(25.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                    modifier = Modifier.weight(1f),
+                    primaryFill = true
                 ) {
                     Text(
                         confirmText,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
                     )
-                }
-            }
-        }
-    }
-
-    if (useGlass) {
-        DownlyGlassBottomSheetOverlay(
-            onDismissRequest = onDismiss,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            sheetContent()
-        }
-    } else {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 560.dp),
-                    shape = RoundedCornerShape(
-                        topStart = 32.dp,
-                        topEnd = 32.dp,
-                        bottomStart = 28.dp,
-                        bottomEnd = 28.dp
-                    ),
-                    color = rememberGlassCardTint(),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 24.dp,
-                    border = rememberGlassCardBorderStroke()
-                ) {
-                    sheetContent()
                 }
             }
         }

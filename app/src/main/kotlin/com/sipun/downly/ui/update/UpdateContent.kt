@@ -2,17 +2,26 @@ package com.sipun.downly.ui.update
 
 import android.util.Log
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,9 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sipun.downly.BuildConfig
 import com.sipun.downly.R
@@ -32,6 +44,7 @@ import com.sipun.downly.core.update.AppUpdate
 import com.sipun.downly.core.update.DownloadProgress
 import com.sipun.downly.core.update.UpdateInstaller
 import com.sipun.downly.core.update.UpdateManager
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyDialogBorder
@@ -258,29 +271,41 @@ fun UpdateContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    stringResource(R.string.update_checking),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(28.dp),
                         color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.5.dp,
+                        strokeWidth = 3.dp,
                     )
-                    Text(stringResource(R.string.update_checking_message))
                 }
+                Text(
+                    stringResource(R.string.update_checking),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    stringResource(R.string.update_checking_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
 
     if (updateCheckFailed) {
+        val errorColor = MaterialTheme.colorScheme.error
         DownlyGlassDialogOverlay(
             onDismissRequest = {
                 updateCheckFailed = false
@@ -292,37 +317,66 @@ fun UpdateContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    stringResource(R.string.update_check_failed),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.update_check_failed_message))
-                    Text(updateCheckError.orEmpty())
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(errorColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = {
-                            updateCheckFailed = false
-                            updateCheckError = null
-                            onRequestCheck()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    ) {
-                        Text(stringResource(R.string.action_try_again))
+                    Icon(
+                        Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = errorColor,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.update_check_failed),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        stringResource(R.string.update_check_failed_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    if (!updateCheckError.isNullOrBlank()) {
+                        Text(
+                            updateCheckError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                     }
+                }
+                DownlyConcentricButton(
+                    onClick = {
+                        updateCheckFailed = false
+                        updateCheckError = null
+                        onRequestCheck()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    primaryFill = true
+                ) {
+                    Text(stringResource(R.string.action_try_again), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
     }
 
     if (showNoUpdate) {
+        val primary = MaterialTheme.colorScheme.primary
         DownlyGlassDialogOverlay(
             onDismissRequest = { showNoUpdate = false },
             shape = DownlyUiShapes.dialog,
@@ -331,24 +385,56 @@ fun UpdateContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
                 Text(
                     stringResource(R.string.update_up_to_date),
-                    style = MaterialTheme.typography.headlineSmall
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
                 )
-                Text(stringResource(R.string.update_latest_prefix) + BuildConfig.VERSION_NAME + ".")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                Surface(
+                    shape = CircleShape,
+                    color = primary.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, primary.copy(alpha = 0.28f))
                 ) {
-                    Button(
-                        onClick = { showNoUpdate = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    ) {
-                        Text(stringResource(R.string.action_ok))
-                    }
+                    Text(
+                        "v${BuildConfig.VERSION_NAME}",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primary
+                    )
+                }
+                Text(
+                    stringResource(R.string.update_latest_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                DownlyConcentricButton(
+                    onClick = { showNoUpdate = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                ) {
+                    Text(stringResource(R.string.action_ok), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

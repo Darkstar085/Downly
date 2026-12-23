@@ -61,7 +61,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -104,8 +103,10 @@ import com.sipun.downly.R
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.theme.AccentColorPresets
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
+import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.contrastContentColor
 import com.sipun.downly.presentation.theme.downlyCardBorder
@@ -218,7 +219,7 @@ fun SettingsScreen(
                         enabled = darkTheme,
                         onClick = { if (darkTheme) vm.setPureBlack(!state.pureBlack) },
                         trailing = {
-                            Switch(
+                            DownlySwitch(
                                 checked = state.pureBlack && darkTheme,
                                 onCheckedChange = vm::setPureBlack,
                                 enabled = darkTheme
@@ -234,7 +235,7 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.liquid_glass_description),
                         onClick = { vm.setLiquidGlass(!state.liquidGlass) },
                         trailing = {
-                            Switch(
+                            DownlySwitch(
                                 checked = state.liquidGlass,
                                 onCheckedChange = vm::setLiquidGlass
                             )
@@ -252,7 +253,7 @@ fun SettingsScreen(
                         ),
                         enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         trailing = {
-                            Switch(
+                            DownlySwitch(
                                 checked = state.dynamicColor,
                                 onCheckedChange = vm::setDynamicColor,
                                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -289,7 +290,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Rounded.Info,
                     title = stringResource(R.string.about_app_title),
-                    subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                    subtitle = stringResource(R.string.about_app_description),
                     onClick = onOpenAbout,
                     trailing = {
                         Icon(
@@ -457,41 +458,20 @@ fun AboutScreen(
 
                         Spacer(Modifier.height(4.dp))
 
-                        Surface(
+                        DownlyConcentricButton(
                             onClick = onCheckForUpdates,
-                            modifier = Modifier
-                                .fillMaxWidth(0.84f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            color = primary.copy(alpha = 0.08f),
-                            border = BorderStroke(0.85.dp, primary.copy(alpha = 0.24f))
+                            modifier = Modifier.fillMaxWidth(0.84f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(4.dp)
-                                    .clip(RoundedCornerShape(19.dp))
-                                    .background(primary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.SystemUpdate,
-                                        contentDescription = null,
-                                        tint = primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        stringResource(R.string.about_check_updates),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = primary
-                                    )
-                                }
-                            }
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                stringResource(R.string.about_check_updates),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
 
                         Row(
@@ -725,7 +705,7 @@ fun AboutScreen(
                         )
                     }
                 }
-                SheetCloseButton(primary = primary, onClick = { showSupportSheet = false })
+                SheetCloseButton(onClick = { showSupportSheet = false })
             }
         }
     }
@@ -764,26 +744,17 @@ fun AboutScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                SheetCloseButton(primary = primary, onClick = { showLicenseSheet = false })
+                SheetCloseButton(onClick = { showLicenseSheet = false })
             }
         }
     }
 }
 
 @Composable
-private fun SheetCloseButton(primary: Color, onClick: () -> Unit) {
-    Button(
+private fun SheetCloseButton(onClick: () -> Unit) {
+    DownlyConcentricButton(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = primary.copy(alpha = 0.14f),
-            contentColor = primary
-        ),
-        border = BorderStroke(0.85.dp, primary.copy(alpha = 0.24f)),
-        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             stringResource(R.string.about_close),

@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -33,10 +33,10 @@ import androidx.compose.ui.unit.sp
 import com.sipun.downly.R
 import com.sipun.downly.core.update.AppUpdate
 import com.sipun.downly.core.update.DownloadProgress
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyCardBorder
-import com.sipun.downly.presentation.theme.downlyDialogBorder
 
 @Composable
 fun UpdateDialog(
@@ -81,11 +81,6 @@ fun UpdateDialog(
                         Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        UpdateInfoRow(
-                            Icons.Default.NewReleases,
-                            stringResource(R.string.update_label_version),
-                            update.version
-                        )
                         UpdateInfoRow(
                             Icons.Default.Inventory2,
                             stringResource(R.string.update_label_download),
@@ -206,14 +201,12 @@ fun DownloadProgressDialog(
                     )
                 }
             }
-            OutlinedButton(
+            DownlyConcentricButton(
                 onClick = onCancel,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = DownlyUiShapes.nestedCard,
+                modifier = Modifier.fillMaxWidth(),
+                neutral = true
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(R.string.action_cancel), fontWeight = FontWeight.SemiBold)
             }
         }
     }

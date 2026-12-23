@@ -88,6 +88,8 @@ import com.sipun.downly.R
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
+import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
 import com.sipun.downly.utils.formatBytes
@@ -230,33 +232,22 @@ fun DownloadScreen(
                         })
                     )
 
-                    Button(
+                    DownlyConcentricButton(
                         onClick = {
                             keyboardController?.hide()
                             focusManager.clearFocus()
                             vm.fetchInfo()
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        enabled = !state.busy && state.url.isNotBlank(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accentGreen,
-                            contentColor = Color.White,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = 0.5f
-                            )
-                        )
+                        modifier = Modifier.fillMaxWidth(),
+                        primaryFill = !state.busy && state.url.isNotBlank(),
+                        neutral = state.busy || state.url.isBlank(),
+                        enabled = !state.busy && state.url.isNotBlank()
                     ) {
                         if (state.busy) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Color.White,
+                                modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.5.dp
                             )
-                            Spacer(Modifier.width(10.dp))
                             val btnText =
                                 if (!state.initialized) "Installing libraries..." else "Fetching..."
                             Text(btnText, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -264,7 +255,7 @@ fun DownloadScreen(
                             Icon(
                                 Icons.Rounded.Download,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text("Fetch", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -669,23 +660,17 @@ fun DownloadScreen(
             }
 
             item {
-                Button(
+                DownlyConcentricButton(
                     onClick = vm::startBestDownload,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentGreen,
-                        contentColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 52.dp,
+                    primaryFill = true
                 ) {
                     Icon(
                         Icons.Rounded.Download,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text("Download", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
@@ -927,23 +912,17 @@ fun DownloadScreen(
             }
 
             item {
-                Button(
+                DownlyConcentricButton(
                     onClick = vm::startBestDownload,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accentGreen,
-                        contentColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 52.dp,
+                    primaryFill = true
                 ) {
                     Icon(
                         Icons.Rounded.Download,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text("Download", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
@@ -1152,7 +1131,7 @@ private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        DownlySwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

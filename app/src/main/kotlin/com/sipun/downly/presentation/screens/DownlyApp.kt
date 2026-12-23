@@ -286,7 +286,10 @@ fun DownlyApp(
                                 }
                             },
                             title = {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(start = if (state.tab != 0) 12.dp else 0.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(
                                         when (state.tab) {
                                             1 -> "Downloads"

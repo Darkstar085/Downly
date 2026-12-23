@@ -93,6 +93,7 @@ import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.duplicateChoiceFor
+import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyCardBorder
@@ -209,18 +210,15 @@ fun ActivityScreen(state: ScreenState, vm: DownlyViewModel, modifier: Modifier) 
         }
         if (state.history.any { it.status == DownloadStatus.COMPLETE || it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED }) {
             item {
-                OutlinedButton(
+                DownlyConcentricButton(
                     onClick = vm::clearFinished,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(vertical = 12.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
                         Icons.Rounded.DeleteOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         stringResource(R.string.clear_finished_failed),
                         fontWeight = FontWeight.SemiBold

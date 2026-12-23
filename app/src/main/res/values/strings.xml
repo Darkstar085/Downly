@@ -82,7 +82,7 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_check_failed_message">Could not check GitHub Releases. Check your connection and try again.</string>
     <string name="update_up_to_date">You are already using the latest version.</string>
-    <string name="update_latest_prefix">Downly version\u0020</string>
+    <string name="update_latest_message">Downly is running the latest release.</string>
     <string name="update_download_failed">Update download failed. Please try again.</string>
     <string name="update_file_missing">The downloaded update is missing or failed verification. Download it again.</string>
     <string name="update_permission_required">Allow Downly to install unknown apps to continue.</string>
@@ -92,7 +92,6 @@
     <string name="update_ready">Update ready</string>
     <string name="update_title">New Downly update</string>
     <string name="update_version_available">Downly %1$s is available.</string>
-    <string name="update_label_version">Version</string>
     <string name="update_label_download">Download</string>
     <string name="update_label_released">Released</string>
     <string name="update_whats_new">What\'s new</string>
