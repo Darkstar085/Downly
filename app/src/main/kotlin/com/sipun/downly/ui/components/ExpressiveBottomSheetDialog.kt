@@ -93,7 +93,7 @@ fun ExpressiveBottomSheetDialog(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF22C55E).copy(alpha = 0.18f)),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                             contentAlignment = Alignment.Center
                         ) {
                             icon()
@@ -157,8 +157,8 @@ fun ExpressiveBottomSheetDialog(
                                 .height(50.dp),
                             shape = RoundedCornerShape(25.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF22C55E),
-                                contentColor = Color.White
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
                             Text(

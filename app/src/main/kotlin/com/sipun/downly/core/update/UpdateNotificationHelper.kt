@@ -94,10 +94,10 @@ object UpdateNotificationHelper {
             .setSubText(
                 context.getString(
                     R.string.update_notification_downloaded_size,
-                    formatBytes(context, downloadedBytes),
+                    com.sipun.downly.utils.formatBytes(downloadedBytes),
                     if (totalBytes > 0) context.getString(
                         R.string.update_notification_size_separator,
-                        formatBytes(context, totalBytes)
+                        com.sipun.downly.utils.formatBytes(totalBytes)
                     ) else ""
                 )
             )
@@ -165,17 +165,4 @@ object UpdateNotificationHelper {
                     context,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) == PackageManager.PERMISSION_GRANTED
-
-    private fun formatBytes(context: Context, value: Long): String {
-        if (value < 1024L) return context.getString(R.string.update_bytes, value)
-        val units =
-            arrayOf(R.string.update_kilobytes, R.string.update_megabytes, R.string.update_gigabytes)
-        var size = value.toDouble()
-        var unit = 0
-        while (size >= 1024.0 && unit < units.lastIndex) {
-            size /= 1024.0
-            unit++
-        }
-        return context.getString(R.string.update_size_unit, size, context.getString(units[unit]))
-    }
 }

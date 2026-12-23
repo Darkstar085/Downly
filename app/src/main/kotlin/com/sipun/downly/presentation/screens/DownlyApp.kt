@@ -169,15 +169,8 @@ private fun loadExistingVideoThumbnail(context: Context, uriString: String): Bit
     }
 }
 
-private fun formatFileSize(bytes: Long?): String {
-    if (bytes == null || bytes < 0L) return "Unknown"
-    if (bytes < 1024L) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format(Locale.getDefault(), "%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024.0) return String.format(Locale.getDefault(), "%.1f MB", mb)
-    return String.format(Locale.getDefault(), "%.2f GB", mb / 1024.0)
-}
+private fun formatFileSize(bytes: Long?): String =
+    if (bytes == null || bytes < 0L) "Unknown" else com.sipun.downly.utils.formatBytes(bytes)
 
 private fun formatMediaDuration(milliseconds: Long?): String? {
     if (milliseconds == null || milliseconds <= 0L) return null
@@ -416,13 +409,13 @@ fun DownlyApp(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF22C55E).copy(alpha = 0.18f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Rounded.Folder,
                                     contentDescription = null,
-                                    tint = Color(0xFF22C55E),
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }

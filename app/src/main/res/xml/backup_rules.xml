@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-
+    <exclude domain="sharedpref" path="downly-history.xml" />
+    <exclude domain="sharedpref" path="downly-media-ids.xml" />
+    <exclude domain="sharedpref" path="app_updates.xml" />
 </full-backup-content>

@@ -54,8 +54,14 @@ class UpdateDownloadWorker(
             ?: return Result.failure()
 
         val updateDir = File(applicationContext.filesDir, "updates").apply { mkdirs() }
-        val apk = File(updateDir, fileName)
-        val partial = File(updateDir, fileName + ".part")
+        val safeFileName = com.sipun.downly.utils.sanitizeFileName(fileName, "")
+        if (safeFileName.isBlank()) return Result.failure()
+        val apk = File(updateDir, safeFileName)
+        val partial = File(updateDir, "$safeFileName.part")
+        val canonicalDir = updateDir.canonicalPath + File.separator
+        if (!apk.canonicalPath.startsWith(canonicalDir) || !partial.canonicalPath.startsWith(canonicalDir)) {
+            return Result.failure()
+        }
 
         return try {
             partial.delete()

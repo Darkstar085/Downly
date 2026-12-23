@@ -118,20 +118,24 @@ class DownloadWorker(
         }
 
         val viewModel = DownlyViewModel()
-        viewModel.attach(applicationContext, observeDownloadCompletion = false)
-        var attempts = 0
-        while (!viewModel.state.value.initialized && attempts++ < 120) {
-            delay(500)
-        }
-        if (!viewModel.state.value.initialized) return@withContext Result.retry()
+        try {
+            viewModel.attach(applicationContext, observeDownloadCompletion = false)
+            var attempts = 0
+            while (!viewModel.state.value.initialized && attempts++ < 120) {
+                delay(500)
+            }
+            if (!viewModel.state.value.initialized) return@withContext Result.retry()
 
-        viewModel.executeDownloadFromWorker(
-            record,
-            mode,
-            record.quality
-        )
-        viewModel.flushHistoryForWorker(id)
-        DownloadWorkManager.notifyFinished(id)
-        Result.success()
+            viewModel.executeDownloadFromWorker(
+                record,
+                mode,
+                record.quality
+            )
+            viewModel.flushHistoryForWorker(id)
+            DownloadWorkManager.notifyFinished(id)
+            Result.success()
+        } finally {
+            viewModel.release()
+        }
     }
 }

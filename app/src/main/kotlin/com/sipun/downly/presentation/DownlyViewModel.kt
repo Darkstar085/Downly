@@ -104,6 +104,8 @@ class DownlyViewModel : ViewModel() {
     private var initializationComplete = false
     @Volatile
     private var historyLoaded = false
+    @Volatile
+    private var cleared = false
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -671,8 +673,15 @@ class DownlyViewModel : ViewModel() {
             .addOption("--continue")
 
         if (mode == MediaMode.FILE) {
-            val outputFileName = record.title.ifBlank { "download-${System.currentTimeMillis()}" }
-            request.addOption("-o", File(folder, outputFileName).absolutePath)
+            val outputFileName = com.sipun.downly.utils.sanitizeFileName(
+                record.title,
+                "download-${System.currentTimeMillis()}"
+            )
+            val outputFile = File(folder, outputFileName)
+            check(outputFile.canonicalPath.startsWith(folder.canonicalPath + File.separator)) {
+                "Invalid download filename."
+            }
+            request.addOption("-o", outputFile.absolutePath)
         } else {
             request.addOption("-o", File(folder, "%(title).140B - %(id)s.%(ext)s").absolutePath)
                 .addOption("--no-playlist")
@@ -1036,10 +1045,10 @@ class DownlyViewModel : ViewModel() {
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH
         )
-        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
 
         context.contentResolver.query(
-            collection, projection, selection, arrayOf(fileName), null
+            collection, projection, selection, arrayOf(fileName, relativeDirectory), null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val name =
@@ -1110,15 +1119,17 @@ class DownlyViewModel : ViewModel() {
                     )
                     if (source.exists()) source.delete()
 
+                    val existingRecord = _state.value.history.firstOrNull { it.id == prompt.recordId }
                     val replacement = DownloadRecord(
                         id = prompt.recordId,
-                        url = _state.value.history.firstOrNull { it.id == prompt.recordId }?.url.orEmpty(),
+                        url = existingRecord?.url.orEmpty(),
                         title = prompt.fileName,
                         status = DownloadStatus.COMPLETE,
                         progress = 1f,
                         detail = "Download complete · replaced existing file",
                         filePath = publicPath,
-                        mode = prompt.mode
+                        mode = prompt.mode,
+                        quality = existingRecord?.quality ?: "Best"
                     )
 
                     mutate {
@@ -1200,12 +1211,12 @@ class DownlyViewModel : ViewModel() {
         }
 
         if (uri != null && uri.scheme == "content") {
-            runCatching {
-                resolver.openOutputStream(uri, "wt")?.use { output ->
-                    source.inputStream().use { input -> input.copyTo(output) }
-                }
-                return existingPath.ifBlank { catInfo.relativeDir + source.name }
+            val stream = resolver.openOutputStream(uri, "wt")
+                ?: return publishToMediaStore(context, source, mode, null)
+            stream.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
             }
+            return existingPath.ifBlank { catInfo.relativeDir + source.name }
         }
 
         return publishToMediaStore(context, source, mode, null)
@@ -1356,29 +1367,6 @@ class DownlyViewModel : ViewModel() {
         removeDownloadRecord(record.id)
     }
 
-    fun removePaused(record: DownloadRecord) {
-        appContext?.let { DownloadNotificationHelper.cancel(it, record.id.hashCode()) }
-        val current = _state.value.history.firstOrNull { it.id == record.id } ?: return
-        if (current.status != DownloadStatus.PAUSED || current.detail == "Pausing…") return
-        pausedIds.remove(record.id)
-        cancelledIds.remove(record.id)
-        mutate {
-            copy(
-                history = history.filterNot { it.id == record.id },
-                message = "Paused download removed"
-            )
-        }
-        val context = appContext ?: return
-        worker.execute {
-            val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
-            File(root, record.id).deleteRecursively()
-        }
-    }
-
-    fun delete(record: DownloadRecord) {
-        removeRecord(record, deleteFileFromStorage = false)
-    }
-
     fun removeRecord(record: DownloadRecord, deleteFileFromStorage: Boolean) {
         val context = appContext
         cancelledIds.add(record.id)
@@ -1412,9 +1400,11 @@ class DownlyViewModel : ViewModel() {
                     runCatching {
                         val path = record.filePath
                         val name = path.substringAfterLast('/')
+                        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        val relDir = com.sipun.downly.utils.resolveFileCategory(ext, "", record.mode).relativeDir
                         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-                        context.contentResolver.delete(collection, selection, arrayOf(name))
+                        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+                        context.contentResolver.delete(collection, selection, arrayOf(name, relDir))
                     }
                     runCatching {
                         val file = File(record.filePath)
@@ -1486,26 +1476,30 @@ class DownlyViewModel : ViewModel() {
         context: Context,
         snapshot: List<DownloadRecord> = _state.value.history
     ) {
-        if (!historyLoaded) return
+        if (!historyLoaded || cleared || persistenceWorker.isShutdown) return
         val filtered = filterCancelled(snapshot)
         val encoded = encodeHistory(filtered)
-        persistenceWorker.execute {
-            context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-                .putString("records", encoded).commit()
+        runCatching {
+            persistenceWorker.execute {
+                context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
+                    .putString("records", encoded).commit()
+            }
         }
     }
 
     private fun persistHistoryImmediately(context: Context, snapshot: List<DownloadRecord>) {
-        if (!historyLoaded) return
+        if (!historyLoaded || cleared || persistenceWorker.isShutdown) return
         val saved = java.util.concurrent.CountDownLatch(1)
         val filtered = filterCancelled(snapshot)
         val encoded = encodeHistory(filtered)
-        persistenceWorker.execute {
-            context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-                .putString("records", encoded).commit()
-            saved.countDown()
-        }
-        saved.await()
+        val submitted = runCatching {
+            persistenceWorker.execute {
+                context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
+                    .putString("records", encoded).commit()
+                saved.countDown()
+            }
+        }.isSuccess
+        if (submitted) saved.await()
     }
 
     private fun persistDuplicatePrompt(context: Context, prompt: DuplicateDownloadPrompt) {
@@ -1577,7 +1571,9 @@ class DownlyViewModel : ViewModel() {
     }
 
     private fun mutate(change: ScreenState.() -> ScreenState) {
+        if (cleared) return
         mainHandler.post {
+            if (cleared) return@post
             val next = _state.value.change()
             _state.value = next
             appContext?.let { persistHistory(it, next.history) }
@@ -1602,7 +1598,13 @@ class DownlyViewModel : ViewModel() {
         }
     }
 
+    fun release() {
+        onCleared()
+    }
+
     override fun onCleared() {
+        cleared = true
+        mainHandler.removeCallbacksAndMessages(null)
         unregisterWorkerListener?.invoke()
         unregisterProgressListener?.invoke()
         networkCallback?.let { callback ->

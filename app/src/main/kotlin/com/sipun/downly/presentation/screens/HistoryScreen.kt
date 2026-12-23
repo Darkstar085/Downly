@@ -290,7 +290,7 @@ private fun HistoryFilterChip(
     icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
-    val accentGreen = Color(0xFF22C55E)
+    val accentGreen = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(50),
         color = if (selected) accentGreen else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -532,7 +532,7 @@ fun DownloadCard(
                 LinearProgressIndicator(
                     progress = { record.progress },
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFF22C55E)
+                    color = MaterialTheme.colorScheme.primary
                 )
                 val cleanedDetail = record.detail
                     .replace("KiB", "KB")
@@ -583,9 +583,7 @@ fun DownloadCard(
                                 else -> Icons.Rounded.Download
                             },
                             contentDescription = null,
-                            tint = if (record.status == DownloadStatus.FAILED) MaterialTheme.colorScheme.error else Color(
-                                0xFF22C55E
-                            ),
+                            tint = if (record.status == DownloadStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
@@ -613,10 +611,10 @@ fun DownloadCard(
                         val btnIcon =
                             if (isMedia) Icons.Rounded.PlayArrow else Icons.AutoMirrored.Rounded.OpenInNew
                         Button(
-                            onClick = { playMedia(context, record.filePath, audio) },
+                            onClick = { playMedia(context, record.filePath, audio, record.mode) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                         ) {
                             Icon(btnIcon, null, modifier = Modifier.size(20.dp))
@@ -632,7 +630,7 @@ fun DownloadCard(
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E))
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Icon(
                                 if (record.status == DownloadStatus.FAILED) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow,
@@ -680,7 +678,7 @@ fun DownloadCard(
                             Checkbox(
                                 checked = deleteStorageFile,
                                 onCheckedChange = { deleteStorageFile = it },
-                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF22C55E))
+                                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
@@ -746,20 +744,20 @@ private fun resolveMediaDetails(
     } else null
 
     if (targetFile != null && targetFile.exists() && targetFile.isFile && targetFile.length() > 0) {
-        size = formatSize(targetFile.length())
+        size = com.sipun.downly.utils.formatBytes(targetFile.length())
     } else if (!path.isNullOrBlank()) {
         val name = path.substringAfterLast('/')
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         runCatching {
             val projection =
                 arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE)
-            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-            context.contentResolver.query(collection, projection, selection, arrayOf(name), null)
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+            context.contentResolver.query(collection, projection, selection, arrayOf(name, catInfo.relativeDir), null)
                 ?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val mediaSize =
                             cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE))
-                        if (mediaSize > 0) size = formatSize(mediaSize)
+                        if (mediaSize > 0) size = com.sipun.downly.utils.formatBytes(mediaSize)
                         val mediaMime =
                             cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE))
                         if (!mediaMime.isNullOrBlank()) mime =
@@ -869,23 +867,18 @@ private fun formatDisplayLocation(filePath: String?, mode: MediaMode, title: Str
     return catInfo.folderPath
 }
 
-private fun formatSize(bytes: Long): String = when {
-    bytes >= 1_000_000_000 -> String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0)
-    bytes >= 1_000_000 -> String.format(Locale.ROOT, "%.1f MB", bytes / 1_000_000.0)
-    bytes >= 1_000 -> String.format(Locale.ROOT, "%.0f KB", bytes / 1_000.0)
-    else -> "$bytes B"
-}
-
-private fun findMediaUri(context: Context, path: String, audio: Boolean): Uri? {
+private fun findMediaUri(context: Context, path: String, mode: MediaMode): Uri? {
     val name = path.substringAfterLast('/')
+    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val relDir = resolveFileCategory(ext, "", mode).relativeDir
     val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
     return runCatching {
-        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
         context.contentResolver.query(
             collection,
             arrayOf(MediaStore.MediaColumns._ID),
             selection,
-            arrayOf(name),
+            arrayOf(name, relDir),
             null
         )?.use { cursor ->
             if (cursor.moveToFirst()) ContentUris.withAppendedId(
@@ -896,13 +889,19 @@ private fun findMediaUri(context: Context, path: String, audio: Boolean): Uri? {
     }.getOrNull()
 }
 
-private fun playMedia(context: Context, path: String, audio: Boolean) {
-    val uri = findMediaUri(context, path, audio)
+private fun playMedia(context: Context, path: String, audio: Boolean, mode: MediaMode) {
+    val uri = findMediaUri(context, path, mode)
     val intent = if (uri != null) {
         Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (audio) "audio/*" else "*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     } else {
-        val file = File(path)
+        val file = if (path.startsWith("/")) {
+            File(path)
+        } else {
+            val downloadsDir =
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            File(downloadsDir, path.removePrefix("Download/").removePrefix("Downloads/"))
+        }
         if (!file.exists()) {
             Toast.makeText(
                 context,
@@ -913,7 +912,7 @@ private fun playMedia(context: Context, path: String, audio: Boolean) {
         }
         val fileUri = androidx.core.content.FileProvider.getUriForFile(
             context,
-            "${context.packageName}.fileprovider",
+            "${context.packageName}.files",
             file
         )
         Intent(Intent.ACTION_VIEW).setDataAndType(fileUri, if (audio) "audio/*" else "*/*")

@@ -240,8 +240,6 @@ private fun UpdateInfoRow(
 }
 
 @Composable
-private fun formatSize(bytes: Long): String = when {
-    bytes <= 0L -> stringResource(R.string.update_size_unknown)
-    bytes < 1024L * 1024L -> stringResource(R.string.update_size_kb, bytes / 1024f)
-    else -> stringResource(R.string.update_size_mb, bytes / (1024f * 1024f))
-}
+private fun formatSize(bytes: Long): String =
+    if (bytes <= 0L) stringResource(R.string.update_size_unknown)
+    else com.sipun.downly.utils.formatBytes(bytes)

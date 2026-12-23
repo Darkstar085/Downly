@@ -358,10 +358,19 @@ fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+fun sanitizeFileName(name: String, fallback: String = "download"): String {
+    val base = name.substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("[\\p{Cntrl}<>:\"/\\\\|?*]"), "_")
+        .trim()
+        .trim('.')
+        .replace("..", "_")
+        .trim('.')
+    return base.ifBlank { fallback }
+}
+
 fun normalizeUrl(value: String): String {
     var trimmed = value.trim()
     if (trimmed.isBlank()) return ""
-    trimmed = trimmed.replace(Regex("(\\d):(\\d)"), "$1$2")
     if (trimmed.startsWith("https//")) trimmed = "https://" + trimmed.removePrefix("https//")
     else if (trimmed.startsWith("http//")) trimmed = "http://" + trimmed.removePrefix("http//")
     else if (trimmed.startsWith("ttps://")) trimmed = "https://" + trimmed.removePrefix("ttps://")
@@ -566,15 +575,6 @@ fun resolveFileCategory(ext: String, mime: String, mode: MediaMode): FileCategor
             "Download/Downly/Documents/",
             cleanExt.uppercase(Locale.ROOT).ifBlank { "DOC" })
     }
-    if (cleanExt in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz") ||
-        cleanMime.contains("zip") || cleanMime.contains("compressed") || cleanMime.contains("archive")
-    ) {
-        return FileCategoryInfo(
-            "Compressed",
-            "Downloads/Downly/Compressed",
-            "Download/Downly/Compressed/",
-            cleanExt.uppercase(Locale.ROOT).ifBlank { "ZIP" })
-    }
     if (cleanExt in setOf("apk", "exe", "msi", "deb", "dmg", "sh", "appimage") ||
         cleanMime.contains("vnd.android.package-archive") || cleanMime.contains("executable")
     ) {
@@ -583,6 +583,15 @@ fun resolveFileCategory(ext: String, mime: String, mode: MediaMode): FileCategor
             "Downloads/Downly/Programs",
             "Download/Downly/Programs/",
             cleanExt.uppercase(Locale.ROOT).ifBlank { "APP" })
+    }
+    if (cleanExt in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz") ||
+        cleanMime.contains("zip") || cleanMime.contains("compressed") || cleanMime.contains("archive")
+    ) {
+        return FileCategoryInfo(
+            "Compressed",
+            "Downloads/Downly/Compressed",
+            "Download/Downly/Compressed/",
+            cleanExt.uppercase(Locale.ROOT).ifBlank { "ZIP" })
     }
     if (cleanExt == "torrent" || cleanMime.contains("torrent")) {
         return FileCategoryInfo(
@@ -640,7 +649,7 @@ fun probeDirectFile(urlStr: String): DirectFileProbe? {
                     val extracted = disposition.substringAfter("filename=")
                         .replace("\"", "")
                         .trim()
-                    if (extracted.isNotBlank()) finalFileName = extracted
+                    if (extracted.isNotBlank()) finalFileName = sanitizeFileName(extracted, rawFileName)
                 }
             }
         } catch (_: Exception) {

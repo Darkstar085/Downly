@@ -58,13 +58,19 @@ internal class UpdateReleaseClient(
                 json.decodeFromString<UpdateManifest>(it.readText())
             }
             if (!UpdateVersioning.isNewerVersion(currentVersion, manifest.version)) return null
+            val safeFileName = runCatching {
+                URLDecoder.decode(
+                    URL(manifest.download_url).path.substringAfterLast('/'),
+                    StandardCharsets.UTF_8.name()
+                )
+            }.getOrDefault("").let { com.sipun.downly.utils.sanitizeFileName(it, "downly-update.apk") }
             AppUpdate(
                 tag = manifest.tag,
                 version = manifest.version,
                 name = manifest.name.ifBlank { "Downly " + manifest.version },
                 notes = manifest.description.toReleaseNotes(),
                 downloadUrl = manifest.download_url,
-                fileName = manifest.download_url.substringAfterLast('/'),
+                fileName = safeFileName,
                 size = manifest.size,
                 digest = "sha256:" + manifest.sha256.removePrefix("sha256:"),
                 releaseDate = manifest.published_at?.let(UpdateVersioning::formatReleaseDate)

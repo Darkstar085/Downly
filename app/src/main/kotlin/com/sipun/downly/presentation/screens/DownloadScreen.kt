@@ -98,7 +98,7 @@ fun DownloadScreen(
 ) {
     val context = LocalContext.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val accentGreen = Color(0xFF22C55E)
+    val accentGreen = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(Unit) {
         focusManager.clearFocus()
@@ -306,7 +306,7 @@ fun DownloadScreen(
                     ) {
                         CategoryCard(
                             icon = Icons.Rounded.PlayArrow,
-                            iconTint = Color(0xFF22C55E),
+                            iconTint = MaterialTheme.colorScheme.primary,
                             title = "Videos",
                             subtitle = "YouTube, MP4, MKV...",
                             modifier = Modifier.weight(1f)
@@ -458,7 +458,7 @@ fun DownloadScreen(
                                 val maxQuality =
                                     preview.qualityOptions.firstOrNull()?.quality ?: "1080p"
                                 val estBytes = preview.qualityOptions.firstOrNull()?.estimatedBytes
-                                val estSizeStr = estBytes?.let { formatBytes(it) } ?: "1.2 GB"
+                                val estSizeStr = estBytes?.let { formatBytes(it) } ?: "Unknown size"
                                 Text(
                                     "${preview.uploader.ifBlank { "YouTube" }} • $maxQuality • $estSizeStr",
                                     style = MaterialTheme.typography.bodySmall,
@@ -764,7 +764,7 @@ fun DownloadScreen(
                                     color = MaterialTheme.colorScheme.surfaceContainer
                                 ) {
                                     Text(
-                                        preview.fileSize?.let { formatBytes(it) } ?: "82.4 MB",
+                                        preview.fileSize?.let { formatBytes(it) } ?: "Unknown size",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(

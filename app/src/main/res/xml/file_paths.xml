@@ -3,4 +3,7 @@
     <files-path
         name="updates"
         path="updates/" />
+    <external-path
+        name="downloads"
+        path="Download/Downly/" />
 </paths>

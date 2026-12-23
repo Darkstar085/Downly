@@ -26,7 +26,7 @@ object RuntimeBundleInstaller {
     @Throws(IOException::class)
     fun ensureInstalled(context: Context, onProgress: (Float?) -> Unit = {}): File {
         processInstalledDirectory?.let { cached ->
-            if (isInstalledValid(cached)) return cached
+            if (hasRequiredFiles(cached)) return cached
             processInstalledDirectory = null
         }
         val root = File(context.noBackupFilesDir, ".libraries")
@@ -101,17 +101,18 @@ object RuntimeBundleInstaller {
         return installed
     }
 
-    private fun isInstalledValid(directory: File): Boolean {
-        val required =
-            listOf("libpython.zip.so", "libffmpeg.zip.so", "libaria2c.zip.so", "SHA256SUMS")
-        return required.all { File(directory, it).isFile } &&
+    private fun hasRequiredFiles(directory: File): Boolean =
+        listOf("libpython.zip.so", "libffmpeg.zip.so", "libaria2c.zip.so", "SHA256SUMS")
+            .all { File(directory, it).isFile }
+
+    private fun isInstalledValid(directory: File): Boolean =
+        hasRequiredFiles(directory) &&
                 runCatching {
                     verifyChecksums(
                         directory,
                         File(directory, "SHA256SUMS")
                     )
                 }.getOrDefault(false)
-    }
 
     private fun findValidInstalledVersion(root: File): File? {
         val required =
