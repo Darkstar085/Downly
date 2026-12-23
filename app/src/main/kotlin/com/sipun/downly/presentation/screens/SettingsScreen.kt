@@ -58,12 +58,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -502,13 +504,14 @@ fun AboutScreen(
                         title = stringResource(R.string.about_source_title),
                         subtitle = stringResource(R.string.about_source_description),
                         onClick = {
-                            runCatching {
+                            try {
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
                                         Uri.parse(context.getString(R.string.about_source_url))
                                     )
                                 )
+                            } catch (_: Exception) {
                             }
                         }
                     )
@@ -520,13 +523,14 @@ fun AboutScreen(
                         title = stringResource(R.string.about_contact_title),
                         subtitle = stringResource(R.string.about_contact_description),
                         onClick = {
-                            runCatching {
+                            try {
                                 context.startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
                                         Uri.parse(context.getString(R.string.about_contact_url))
                                     )
                                 )
+                            } catch (_: Exception) {
                             }
                         }
                     )
@@ -618,9 +622,11 @@ fun AboutScreen(
     }
 
     if (showSupportSheet) {
+        val supportSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+        LaunchedEffect(Unit) { supportSheetState.expand() }
         ModalBottomSheet(
             onDismissRequest = { showSupportSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = supportSheetState,
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -649,13 +655,14 @@ fun AboutScreen(
                             subtitle = stringResource(R.string.about_upi_description),
                             onClick = {
                                 showSupportSheet = false
-                                runCatching {
+                                try {
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse("upi://pay?pa=darkstar085@upi&pn=Downly&cu=INR")
+                                            Uri.parse(context.getString(R.string.about_upi_url))
                                         )
                                     )
+                                } catch (_: Exception) {
                                 }
                             }
                         )
@@ -666,10 +673,14 @@ fun AboutScreen(
                             subtitle = stringResource(R.string.about_paypal_description),
                             onClick = {
                                 showSupportSheet = false
-                                runCatching {
+                                try {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://paypal.me/Sipun"))
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(context.getString(R.string.about_paypal_url))
+                                        )
                                     )
+                                } catch (_: Exception) {
                                 }
                             }
                         )
@@ -680,10 +691,14 @@ fun AboutScreen(
                             subtitle = stringResource(R.string.about_kofi_description),
                             onClick = {
                                 showSupportSheet = false
-                                runCatching {
+                                try {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/darkstar085"))
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(context.getString(R.string.about_kofi_url))
+                                        )
                                     )
+                                } catch (_: Exception) {
                                 }
                             }
                         )
@@ -695,9 +710,11 @@ fun AboutScreen(
     }
 
     if (showLicenseSheet) {
+        val licenseSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+        LaunchedEffect(Unit) { licenseSheetState.expand() }
         ModalBottomSheet(
             onDismissRequest = { showLicenseSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = licenseSheetState,
             containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {

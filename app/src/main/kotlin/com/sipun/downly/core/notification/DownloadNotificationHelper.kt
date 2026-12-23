@@ -62,7 +62,7 @@ object DownloadNotificationHelper {
 
         if (shouldNotify) {
             lastProgressNotifTime[notificationId] = now
-            runCatching {
+            try {
                 context.getSystemService(NotificationManager::class.java)
                     .notify(
                         notificationId,
@@ -75,6 +75,7 @@ object DownloadNotificationHelper {
                             downloadId
                         )
                     )
+            } catch (_: Exception) {
             }
         }
     }
@@ -153,9 +154,10 @@ object DownloadNotificationHelper {
                 "Remove",
                 actionPendingIntent(context, ACTION_REMOVE, notificationId, title, downloadId)
             )
-        runCatching {
+        try {
             context.getSystemService(NotificationManager::class.java)
                 .notify(notificationId, builder.build())
+        } catch (_: Exception) {
         }
     }
 
@@ -187,9 +189,10 @@ object DownloadNotificationHelper {
             .setOngoing(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
 
-        runCatching {
+        try {
             context.getSystemService(NotificationManager::class.java)
                 .notify(notificationId, builder.build())
+        } catch (_: Exception) {
         }
     }
 
@@ -222,16 +225,18 @@ object DownloadNotificationHelper {
             .setOngoing(false)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
 
-        runCatching {
+        try {
             context.getSystemService(NotificationManager::class.java)
                 .notify(notificationId, builder.build())
+        } catch (_: Exception) {
         }
     }
 
     fun cancel(context: Context, notificationId: Int) {
         lastProgressNotifTime.remove(notificationId)
-        runCatching {
+        try {
             context.getSystemService(NotificationManager::class.java).cancel(notificationId)
+        } catch (_: Exception) {
         }
     }
 

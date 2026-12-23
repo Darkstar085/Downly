@@ -24,10 +24,13 @@
     <string name="about_support_description">Help keep Downly free and growing</string>
     <string name="about_upi_title">UPI</string>
     <string name="about_upi_description">Pay directly with any UPI app</string>
+    <string name="about_upi_url">upi://pay?pa=darkstar085@upi&amp;pn=Downly&amp;cu=INR</string>
     <string name="about_paypal_title">PayPal</string>
     <string name="about_paypal_description">Donate internationally via PayPal</string>
+    <string name="about_paypal_url">https://paypal.me/Sipun</string>
     <string name="about_kofi_title">Ko-fi</string>
     <string name="about_kofi_description">Buy me a coffee on Ko-fi</string>
+    <string name="about_kofi_url">https://ko-fi.com/darkstar085</string>
     <string name="about_check_updates">Check for updates</string>
     <string name="about_update_hint">Updates are verified before installing</string>
     <string name="about_close">Close</string>

@@ -450,15 +450,16 @@ fun isIgnoringBatteryOptimizations(context: Context): Boolean {
 
 fun requestIgnoreBatteryOptimizations(context: Context) {
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-        runCatching {
+        try {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:${context.packageName}")
             }
             context.startActivity(intent)
-        }.onFailure {
-            runCatching {
+        } catch (_: Exception) {
+            try {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 context.startActivity(intent)
+            } catch (_: Exception) {
             }
         }
     }

@@ -748,7 +748,7 @@ private fun resolveMediaDetails(
     } else if (!path.isNullOrBlank()) {
         val name = path.substringAfterLast('/')
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        runCatching {
+        try {
             val projection =
                 arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE)
             val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
@@ -764,6 +764,7 @@ private fun resolveMediaDetails(
                             mediaMime.substringAfter('/').uppercase(Locale.ROOT)
                     }
                 }
+        } catch (_: Exception) {
         }
     }
 
@@ -799,7 +800,10 @@ private fun resolveMediaDetails(
                     retriever.setDataSource(realPath)
                     retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 } finally {
-                    runCatching { retriever.release() }
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {
+                    }
                 }
             }.getOrNull()
         }
@@ -825,7 +829,10 @@ private fun resolveMediaDetails(
                         bytes.size
                     ) else null
                 } finally {
-                    runCatching { retriever.release() }
+                    try {
+                        retriever.release()
+                    } catch (_: Exception) {
+                    }
                 }
             }.getOrNull()
         }

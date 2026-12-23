@@ -165,7 +165,10 @@ private fun loadExistingVideoThumbnail(context: Context, uriString: String): Bit
     } catch (_: Exception) {
         null
     } finally {
-        runCatching { retriever.release() }
+        try {
+            retriever.release()
+        } catch (_: Exception) {
+        }
     }
 }
 

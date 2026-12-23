@@ -169,7 +169,10 @@ class DownlyViewModel : ViewModel() {
                 ) = updateConnectionType()
             }
             networkCallback = callback
-            runCatching { connectivityManager?.registerDefaultNetworkCallback(callback) }
+            try {
+                connectivityManager?.registerDefaultNetworkCallback(callback)
+            } catch (_: Exception) {
+            }
             updateConnectionType()
         }
         initialize()
@@ -383,7 +386,10 @@ class DownlyViewModel : ViewModel() {
                 }
 
                 com.sipun.ffmpeg.FFmpeg.init(context)
-                runCatching { com.sipun.aria2c.Aria2c.init(context) }
+                try {
+                    com.sipun.aria2c.Aria2c.init(context)
+                } catch (_: Exception) {
+                }
                 YoutubeDL.init(context)
                 initializationLock.withLock {
                     initializationComplete = true
@@ -1231,10 +1237,11 @@ class DownlyViewModel : ViewModel() {
 
         val localTargetFile = File(publicDir, source.name)
 
-        runCatching {
+        try {
             if (localTargetFile.exists()) localTargetFile.delete()
             source.copyTo(localTargetFile, overwrite = true)
             return catInfo.relativeDir + source.name
+        } catch (_: Exception) {
         }
 
         if (uri != null && uri.scheme == "content") {
@@ -1260,13 +1267,14 @@ class DownlyViewModel : ViewModel() {
         val catInfo = com.sipun.downly.utils.resolveFileCategory(ext, "", mode)
         val relativeDirectory = catInfo.relativeDir
 
-        runCatching {
+        try {
             val subPath = catInfo.folderPath.removePrefix("Downloads/")
             val fullPublicDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                 subPath
             )
             if (!fullPublicDir.exists()) fullPublicDir.mkdirs()
+        } catch (_: Exception) {
         }
 
         val mimeType = when (catInfo.categoryName) {
@@ -1424,7 +1432,7 @@ class DownlyViewModel : ViewModel() {
                 File(root, record.id).deleteRecursively()
 
                 if (deleteFileFromStorage && !record.filePath.isNullOrBlank()) {
-                    runCatching {
+                    try {
                         val path = record.filePath
                         val name = path.substringAfterLast('/')
                         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -1432,10 +1440,12 @@ class DownlyViewModel : ViewModel() {
                         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
                         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
                         context.contentResolver.delete(collection, selection, arrayOf(name, relDir))
+                    } catch (_: Exception) {
                     }
-                    runCatching {
+                    try {
                         val file = File(record.filePath)
                         if (file.exists()) file.delete()
+                    } catch (_: Exception) {
                     }
                 }
             }
@@ -1506,11 +1516,12 @@ class DownlyViewModel : ViewModel() {
         if (!historyLoaded || cleared || persistenceWorker.isShutdown) return
         val filtered = filterCancelled(snapshot)
         val encoded = encodeHistory(filtered)
-        runCatching {
+        try {
             persistenceWorker.execute {
                 context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
                     .putString("records", encoded).commit()
             }
+        } catch (_: Exception) {
         }
     }
 
@@ -1635,10 +1646,9 @@ class DownlyViewModel : ViewModel() {
         unregisterWorkerListener?.invoke()
         unregisterProgressListener?.invoke()
         networkCallback?.let { callback ->
-            runCatching {
-                connectivityManager?.unregisterNetworkCallback(
-                    callback
-                )
+            try {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
             }
         }
         worker.shutdownNow()

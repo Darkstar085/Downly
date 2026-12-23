@@ -113,8 +113,9 @@ class DownloadWorker(
             mode = mode,
             quality = inputData.getString(QUALITY_KEY).orEmpty()
         )
-        runCatching {
+        try {
             setForeground(getForegroundInfo())
+        } catch (_: Exception) {
         }
 
         val viewModel = DownlyViewModel()
