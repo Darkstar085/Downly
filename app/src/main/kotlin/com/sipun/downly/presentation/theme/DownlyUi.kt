@@ -16,16 +16,13 @@ object DownlyUiShapes {
 
 @Composable
 fun downlyCardBorder(selected: Boolean = false): BorderStroke {
-    return BorderStroke(
-        width = if (selected) 1.5.dp else 1.dp,
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    )
+    return rememberGlassCardBorderStroke(selected)
 }
 
 @Composable
 fun Modifier.downlyDialogBorder(): Modifier {
     return border(
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        rememberGlassCardBorderStroke(false),
         DownlyUiShapes.dialog
     )
 }

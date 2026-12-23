@@ -10,6 +10,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -48,6 +50,7 @@ fun DownlyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     pureBlack: Boolean = false,
+    liquidGlass: Boolean = false,
     accentColor: Color = DefaultAccentColor,
     content: @Composable () -> Unit
 ) {
@@ -77,9 +80,13 @@ fun DownlyTheme(
         base.copy(
             background = Color.Black,
             surface = Color.Black,
-            surfaceContainerLow = Color.Black,
-            surfaceContainer = Color(0xFF0E0E0E),
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0A0A0A),
+            surfaceContainer = Color(0xFF121212),
+            surfaceContainerHigh = Color(0xFF1A1A1A),
+            surfaceContainerHighest = Color(0xFF222222),
             secondaryContainer = Color(0xFF141414),
+            outline = Color(0xFF3A3A3A),
             outlineVariant = Color.White.copy(alpha = 0.14f)
         )
     } else if (useDynamic) {
@@ -132,10 +139,16 @@ fun DownlyTheme(
         extraLarge = RoundedCornerShape(32.dp)
     )
 
-    MaterialTheme(
-        colorScheme = colors,
-        shapes = shapes,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalGlassDarkTheme provides darkTheme,
+        LocalLiquidGlassEnabled provides liquidGlass,
+        LocalIsHighContrastDarkTheme provides false
+    ) {
+        MaterialTheme(
+            colorScheme = colors,
+            shapes = shapes,
+            typography = Typography,
+            content = content
+        )
+    }
 }

@@ -99,6 +99,7 @@ data class ScreenState(
     val duplicateReplacementInProgress: Boolean = false,
     val themeMode: String = "System",
     val pureBlack: Boolean = false,
+    val liquidGlass: Boolean = true,
     val dynamicColor: Boolean = false,
     val accentColorHex: String = "#22C55E",
     val customFileName: String = "",

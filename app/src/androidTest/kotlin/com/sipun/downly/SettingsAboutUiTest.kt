@@ -39,6 +39,7 @@ class SettingsAboutUiTest {
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onNodeWithText("Theme").assertIsDisplayed()
         composeRule.onNodeWithText("Pure black").assertIsDisplayed()
+        composeRule.onNodeWithText("Liquid glass").assertIsDisplayed()
         composeRule.onNodeWithText("Accent color").assertIsDisplayed()
         composeRule.onNodeWithText("#22C55E").assertIsDisplayed()
 

@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,10 +80,20 @@ import coil.compose.AsyncImage
 import com.sipun.downly.R
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.theme.DownlyGlassBackdropBox
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
+import com.sipun.downly.presentation.theme.DownlyGlassIconButton
 import com.sipun.downly.presentation.theme.DownlyTheme
 import com.sipun.downly.presentation.theme.DownlyUiShapes
+import com.sipun.downly.presentation.theme.GlassOverlayHost
+import com.sipun.downly.presentation.theme.GlassOverlayLayer
+import com.sipun.downly.presentation.theme.LocalGlassBackdrop
+import com.sipun.downly.presentation.theme.LocalGlassOverlayHost
 import com.sipun.downly.presentation.theme.downlyCardBorder
+import com.sipun.downly.presentation.theme.downlyGlassContainer
+import com.sipun.downly.presentation.theme.rememberGlassCardTint
 import com.sipun.downly.ui.update.UpdateContent
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -243,144 +254,168 @@ fun DownlyApp(
         }
     }
 
+    val backdrop = rememberGlassBackdrop()
+    val overlayHost = remember { GlassOverlayHost() }
     DownlyTheme(
         darkTheme = darkTheme,
         dynamicColor = state.dynamicColor,
         pureBlack = state.pureBlack,
+        liquidGlass = state.liquidGlass,
         accentColor = accentColor
     ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        if (state.tab != 0) {
-                            IconButton(onClick = { vm.setTab(if (state.tab == 3) 2 else 0) }) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back"
-                                )
-                            }
-                        }
-                    },
-                    title = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                when (state.tab) {
-                                    1 -> "Downloads"
-                                    2 -> stringResource(R.string.settings_title)
-                                    3 -> stringResource(R.string.about_title)
-                                    else -> "Downly"
-                                },
-                                fontWeight = FontWeight.ExtraBold
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides (if (state.liquidGlass) backdrop else null),
+            LocalGlassOverlayHost provides overlayHost
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    topBar = {
+                        TopAppBar(
+                            navigationIcon = {
+                                if (state.tab != 0) {
+                                    DownlyGlassIconButton(
+                                        onClick = { vm.setTab(if (state.tab == 3) 2 else 0) },
+                                        modifier = Modifier.padding(start = 6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Back"
+                                        )
+                                    }
+                                }
+                            },
+                            title = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        when (state.tab) {
+                                            1 -> "Downloads"
+                                            2 -> stringResource(R.string.settings_title)
+                                            3 -> stringResource(R.string.about_title)
+                                            else -> "Downly"
+                                        },
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        when (state.tab) {
+                                            1 -> "Active and completed downloads"
+                                            2 -> stringResource(R.string.settings_subtitle)
+                                            3 -> stringResource(R.string.about_app_description)
+                                            else -> stringResource(R.string.home_tagline)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            actions = {
+                                Row(
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .downlyGlassContainer(state.liquidGlass),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (state.tab == 0) {
+                                        DownlyGlassIconButton(onClick = { vm.setTab(1) }) {
+                                            Icon(
+                                                Icons.Rounded.History,
+                                                contentDescription = stringResource(R.string.download_history)
+                                            )
+                                        }
+                                        DownlyGlassIconButton(onClick = { vm.setTab(2) }) {
+                                            Icon(
+                                                Icons.Rounded.Settings,
+                                                contentDescription = stringResource(R.string.settings_title)
+                                            )
+                                        }
+                                    } else if (state.tab == 1) {
+                                        DownlyGlassIconButton(onClick = { vm.setIsSearchActive(!state.isSearchActive) }) {
+                                            Icon(Icons.Rounded.Search, contentDescription = "Search")
+                                        }
+                                        DownlyGlassIconButton(onClick = { vm.setTab(2) }) {
+                                            Icon(
+                                                Icons.Rounded.Settings,
+                                                contentDescription = stringResource(R.string.settings_title)
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = if (state.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                scrolledContainerColor = if (state.liquidGlass) Color.Transparent else MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                when (state.tab) {
-                                    1 -> "Active and completed downloads"
-                                    2 -> stringResource(R.string.settings_subtitle)
-                                    3 -> stringResource(R.string.about_app_description)
-                                    else -> stringResource(R.string.home_tagline)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
-                    actions = {
-                        if (state.tab == 0) {
-                            IconButton(onClick = { vm.setTab(1) }) {
-                                Icon(
-                                    Icons.Rounded.History,
-                                    contentDescription = stringResource(R.string.download_history)
+                        )
+                    }
+                ) { padding ->
+                    DownlyGlassBackdropBox(
+                        backdrop = backdrop,
+                        enabled = state.liquidGlass
+                    ) {
+                        AnimatedContent(
+                            targetState = state.tab,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                            label = "downly_screen_transition"
+                        ) { tab ->
+                            when (tab) {
+                                0 -> DownloadScreen(state, vm, Modifier.padding(padding))
+                                1 -> ActivityScreen(state, vm, Modifier.padding(padding))
+                                2 -> SettingsScreen(
+                                    state,
+                                    vm,
+                                    Modifier.padding(padding),
+                                    onOpenAbout = { vm.setTab(3) }
                                 )
-                            }
-                            IconButton(onClick = { vm.setTab(2) }) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_title)
-                                )
-                            }
-                        } else if (state.tab == 1) {
-                            IconButton(onClick = { vm.setIsSearchActive(!state.isSearchActive) }) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Search")
-                            }
-                            IconButton(onClick = { vm.setTab(2) }) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_title)
+                                else -> AboutScreen(
+                                    modifier = Modifier.padding(padding),
+                                    onCheckForUpdates = { requestAnotherUpdateCheck = true }
                                 )
                             }
                         }
+                    }
+                }
+                GlassOverlayLayer(overlayHost)
+                UpdateContent(
+                    checkRequested = checkUpdatesRequested || requestAnotherUpdateCheck,
+                    onCheckRequestConsumed = {
+                        requestAnotherUpdateCheck = false
+                        onCheckUpdatesRequestConsumed()
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                    onRequestCheck = { requestAnotherUpdateCheck = true },
+                    notificationRequested = notificationUpdateRequested,
+                    onNotificationRequestConsumed = onNotificationUpdateRequestConsumed,
+                    installRequested = installUpdateRequested,
+                    onInstallRequestConsumed = onInstallUpdateRequestConsumed,
                 )
-            }
-        ) { padding ->
-            AnimatedContent(
-                targetState = state.tab,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                label = "downly_screen_transition"
-            ) { tab ->
-                when (tab) {
-                    0 -> DownloadScreen(state, vm, Modifier.padding(padding))
-                    1 -> ActivityScreen(state, vm, Modifier.padding(padding))
-                    2 -> SettingsScreen(
-                        state,
-                        vm,
-                        Modifier.padding(padding),
-                        onOpenAbout = { vm.setTab(3) }
-                    )
-                    else -> AboutScreen(
-                        modifier = Modifier.padding(padding),
-                        onCheckForUpdates = { requestAnotherUpdateCheck = true }
-                    )
-                }
-            }
-        }
 
-        UpdateContent(
-            checkRequested = checkUpdatesRequested || requestAnotherUpdateCheck,
-            onCheckRequestConsumed = {
-                requestAnotherUpdateCheck = false
-                onCheckUpdatesRequestConsumed()
-            },
-            onRequestCheck = { requestAnotherUpdateCheck = true },
-            notificationRequested = notificationUpdateRequested,
-            onNotificationRequestConsumed = onNotificationUpdateRequestConsumed,
-            installRequested = installUpdateRequested,
-            onInstallRequestConsumed = onInstallUpdateRequestConsumed,
-        )
-
-        if (showBatteryPrompt) {
-            com.sipun.downly.ui.components.ExpressiveBottomSheetDialog(
-                onDismiss = { showBatteryPrompt = false },
-                title = stringResource(R.string.battery_optimization_dialog_title),
-                message = stringResource(R.string.battery_optimization_dialog_message),
-                confirmText = stringResource(R.string.battery_optimization_dialog_action),
-                onConfirm = {
-                    showBatteryPrompt = false
-                    com.sipun.downly.utils.requestIgnoreBatteryOptimizations(context)
-                },
-                dismissText = stringResource(R.string.action_cancel),
-                onDismissClick = { showBatteryPrompt = false },
-                icon = {
-                    Icon(
-                        Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
+                if (showBatteryPrompt) {
+                    com.sipun.downly.ui.components.ExpressiveBottomSheetDialog(
+                        onDismiss = { showBatteryPrompt = false },
+                        title = stringResource(R.string.battery_optimization_dialog_title),
+                        message = stringResource(R.string.battery_optimization_dialog_message),
+                        confirmText = stringResource(R.string.battery_optimization_dialog_action),
+                        onConfirm = {
+                            showBatteryPrompt = false
+                            com.sipun.downly.utils.requestIgnoreBatteryOptimizations(context)
+                        },
+                        dismissText = stringResource(R.string.action_cancel),
+                        onDismissClick = { showBatteryPrompt = false },
+                        icon = {
+                            Icon(
+                                Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                     )
                 }
-            )
-        }
 
-        state.duplicatePrompt?.let { prompt ->
+                state.duplicatePrompt?.let { prompt ->
             val ext = prompt.fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
             val catInfo = com.sipun.downly.utils.resolveFileCategory(ext, "", prompt.mode)
             val targetFolder = catInfo.folderPath
@@ -398,28 +433,19 @@ fun DownlyApp(
                     loadExistingVideoThumbnail(context, prompt.existingUri)
                 }
             }
-            Dialog(
+            DownlyGlassDialogOverlay(
                 onDismissRequest = {
                     if (!state.duplicateReplacementInProgress) vm.resolveDuplicate(replaceExisting = false)
                 },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
+                shape = DownlyUiShapes.dialog,
+                containerColor = MaterialTheme.colorScheme.surface
             ) {
-                Surface(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.94f)
-                        .widthIn(max = 560.dp),
-                    shape = DownlyUiShapes.dialog,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = downlyCardBorder(),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 18.dp
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -455,7 +481,7 @@ fun DownlyApp(
 
                         Surface(
                             shape = DownlyUiShapes.card,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = rememberGlassCardTint(),
                             border = downlyCardBorder()
                         ) {
                             Column(
@@ -647,6 +673,7 @@ fun DownlyApp(
             }
         }
     }
+}
 }
 
 @Composable

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -103,11 +104,16 @@ import com.sipun.downly.R
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.theme.AccentColorPresets
+import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.contrastContentColor
 import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.downlyDialogBorder
 import com.sipun.downly.presentation.theme.parseAccentColor
+import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
+import com.sipun.downly.presentation.theme.rememberGlassCardTint
+import com.sipun.downly.presentation.theme.rememberGlassInnerContainerColor
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -146,7 +152,8 @@ fun SettingsScreen(
         else -> stringResource(R.string.theme_system)
     }
     val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
-    val cardBorder = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+    val cardBorder = rememberGlassCardBorderStroke()
+    val cardColor = rememberGlassCardTint()
 
     Column(
         modifier = modifier
@@ -169,7 +176,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .animateContentSize(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                colors = CardDefaults.cardColors(containerColor = cardColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = cardBorder
             ) {
@@ -222,6 +229,21 @@ fun SettingsScreen(
                     AlignedDivider(hairlineColor)
 
                     SettingsRow(
+                        icon = Icons.Rounded.Layers,
+                        title = stringResource(R.string.liquid_glass_title),
+                        subtitle = stringResource(R.string.liquid_glass_description),
+                        onClick = { vm.setLiquidGlass(!state.liquidGlass) },
+                        trailing = {
+                            Switch(
+                                checked = state.liquidGlass,
+                                onCheckedChange = vm::setLiquidGlass
+                            )
+                        }
+                    )
+
+                    AlignedDivider(hairlineColor)
+
+                    SettingsRow(
                         icon = Icons.Rounded.Palette,
                         title = stringResource(R.string.dynamic_color_title),
                         subtitle = stringResource(
@@ -260,7 +282,7 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                colors = CardDefaults.cardColors(containerColor = cardColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = cardBorder
             ) {
@@ -284,13 +306,17 @@ fun SettingsScreen(
     }
 
     if (showThemePreferences) {
-        AlertDialog(
+        DownlyGlassDialogOverlay(
             onDismissRequest = { showThemePreferences = false },
-            modifier = Modifier.downlyDialogBorder(),
             shape = DownlyUiShapes.dialog,
-            containerColor = MaterialTheme.colorScheme.surface,
-            confirmButton = {},
-            title = {
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         stringResource(R.string.theme_preference_title),
@@ -303,8 +329,6 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            },
-            text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ThemeOption(
                         title = stringResource(R.string.theme_system),
@@ -338,7 +362,7 @@ fun SettingsScreen(
                     )
                 }
             }
-        )
+        }
     }
 }
 
@@ -353,7 +377,8 @@ fun AboutScreen(
     var showLicenseSheet by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
-    val cardBorder = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+    val cardBorder = rememberGlassCardBorderStroke()
+    val cardColor = rememberGlassCardTint()
 
     Column(
         modifier = modifier
@@ -372,7 +397,7 @@ fun AboutScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cardColor,
                 border = cardBorder
             ) {
                 Box(
@@ -494,7 +519,7 @@ fun AboutScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                colors = CardDefaults.cardColors(containerColor = cardColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = cardBorder
             ) {
@@ -622,13 +647,9 @@ fun AboutScreen(
     }
 
     if (showSupportSheet) {
-        val supportSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-        LaunchedEffect(Unit) { supportSheetState.expand() }
-        ModalBottomSheet(
+        DownlyGlassBottomSheetOverlay(
             onDismissRequest = { showSupportSheet = false },
-            sheetState = supportSheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
@@ -710,13 +731,9 @@ fun AboutScreen(
     }
 
     if (showLicenseSheet) {
-        val licenseSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-        LaunchedEffect(Unit) { licenseSheetState.expand() }
-        ModalBottomSheet(
+        DownlyGlassBottomSheetOverlay(
             onDismissRequest = { showLicenseSheet = false },
-            sheetState = licenseSheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
@@ -1098,8 +1115,8 @@ private fun ThemeOption(
     onClick: () -> Unit
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else rememberGlassInnerContainerColor(),
         animationSpec = tween(180),
         label = "theme_option_container"
     )
@@ -1124,7 +1141,7 @@ private fun ThemeOption(
                 modifier = Modifier.size(44.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceContainerLow
+                else rememberGlassCardTint()
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     CompositionLocalProvider(

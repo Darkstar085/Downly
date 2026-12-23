@@ -93,8 +93,10 @@ import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.duplicateChoiceFor
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyCardBorder
+import com.sipun.downly.presentation.theme.rememberGlassCardTint
 import com.sipun.downly.utils.downloadTotalSize
 import com.sipun.downly.utils.resolveFileCategory
 import kotlinx.coroutines.Dispatchers
@@ -236,7 +238,7 @@ fun ActivityScreen(state: ScreenState, vm: DownlyViewModel, modifier: Modifier) 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = DownlyUiShapes.card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
                     border = downlyCardBorder()
                 ) {
                     Column(
@@ -293,7 +295,7 @@ private fun HistoryFilterChip(
     val accentGreen = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(50),
-        color = if (selected) accentGreen else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (selected) accentGreen else rememberGlassCardTint(),
         border = if (selected) null else BorderStroke(
             1.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -362,7 +364,7 @@ fun DownloadCard(
             .fillMaxWidth()
             .animateContentSize(),
         shape = DownlyUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
         border = downlyCardBorder()
     ) {
         Column(
@@ -661,12 +663,28 @@ fun DownloadCard(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
+        DownlyGlassDialogOverlay(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Remove download", fontWeight = FontWeight.Bold) },
-            text = {
+            shape = DownlyUiShapes.dialog,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    "Remove download",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Are you sure you want to remove this item from your download list?")
+                    Text(
+                        "Are you sure you want to remove this item from your download list?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     if (!record.filePath.isNullOrBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -689,24 +707,25 @@ fun DownloadCard(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                        vm.removeRecord(record, deleteStorageFile)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
                 ) {
-                    Text("Remove", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text("Cancel")
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            showDeleteDialog = false
+                            vm.removeRecord(record, deleteStorageFile)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Remove", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-        )
+        }
     }
 }
 

@@ -40,6 +40,8 @@
     <string name="pure_black_title">Pure black</string>
     <string name="pure_black_description">True black surfaces in dark mode</string>
     <string name="pure_black_unavailable">Turn on dark mode to use pure black</string>
+    <string name="liquid_glass_title">Liquid glass</string>
+    <string name="liquid_glass_description">Frosted translucent surfaces across the app</string>
     <string name="accent_color_title">Accent color</string>
     <string name="accent_color_description">Buttons, chips, and highlights</string>
     <string name="accent_color_dynamic_hint">Turn off dynamic color to pick a custom accent</string>
@@ -80,7 +82,7 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_check_failed_message">Could not check GitHub Releases. Check your connection and try again.</string>
     <string name="update_up_to_date">You are already using the latest version.</string>
-    <string name="update_latest_prefix">Downly version </string>
+    <string name="update_latest_prefix">Downly version\u0020</string>
     <string name="update_download_failed">Update download failed. Please try again.</string>
     <string name="update_file_missing">The downloaded update is missing or failed verification. Download it again.</string>
     <string name="update_permission_required">Allow Downly to install unknown apps to continue.</string>

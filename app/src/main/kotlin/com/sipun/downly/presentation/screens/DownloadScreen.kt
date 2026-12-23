@@ -88,6 +88,8 @@ import com.sipun.downly.R
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
+import com.sipun.downly.presentation.theme.rememberGlassCardTint
 import com.sipun.downly.utils.formatBytes
 
 @Composable
@@ -117,11 +119,8 @@ fun DownloadScreen(
                     .fillMaxWidth()
                     .animateContentSize(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                )
+                colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
+                border = rememberGlassCardBorderStroke()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -370,7 +369,7 @@ fun DownloadScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
                     border = BorderStroke(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -491,7 +490,7 @@ fun DownloadScreen(
                                 .weight(1f)
                                 .height(80.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isVideo) accentGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = if (isVideo) accentGreen.copy(alpha = 0.15f) else rememberGlassCardTint(),
                             border = BorderStroke(
                                 if (isVideo) 2.dp else 1.dp,
                                 if (isVideo) accentGreen else MaterialTheme.colorScheme.outlineVariant.copy(
@@ -538,7 +537,7 @@ fun DownloadScreen(
                                 .weight(1f)
                                 .height(80.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isAudio) accentGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = if (isAudio) accentGreen.copy(alpha = 0.15f) else rememberGlassCardTint(),
                             border = BorderStroke(
                                 if (isAudio) 2.dp else 1.dp,
                                 if (isAudio) accentGreen else MaterialTheme.colorScheme.outlineVariant.copy(
@@ -597,7 +596,7 @@ fun DownloadScreen(
                                 .fillMaxWidth()
                                 .height(52.dp),
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = rememberGlassCardTint(),
                             border = BorderStroke(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -699,7 +698,7 @@ fun DownloadScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
                     border = BorderStroke(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -792,7 +791,7 @@ fun DownloadScreen(
                             .fillMaxWidth()
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = rememberGlassCardTint(),
                         border = BorderStroke(
                             1.dp,
                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -858,8 +857,8 @@ fun DownloadScreen(
                             focusedBorderColor = accentGreen,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                             cursorColor = accentGreen,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            focusedContainerColor = rememberGlassCardTint(),
+                            unfocusedContainerColor = rememberGlassCardTint()
                         )
                     )
                 }
@@ -870,7 +869,7 @@ fun DownloadScreen(
                     onClick = { vm.setAdvancedExpanded(!state.advancedExpanded) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = rememberGlassCardTint(),
                     border = BorderStroke(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -966,7 +965,7 @@ private fun AdvancedDownloadSettings(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1168,7 +1167,7 @@ private fun CategoryCard(
     Card(
         modifier = modifier.height(72.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Row(

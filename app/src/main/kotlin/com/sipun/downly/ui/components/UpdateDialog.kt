@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.sipun.downly.R
 import com.sipun.downly.core.update.AppUpdate
 import com.sipun.downly.core.update.DownloadProgress
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.downlyDialogBorder
@@ -144,24 +145,30 @@ fun DownloadProgressDialog(
     progress: DownloadProgress,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
+    DownlyGlassDialogOverlay(
         onDismissRequest = {},
-        modifier = Modifier.downlyDialogBorder(),
-        icon = {
+        dismissOnBackPress = false,
+        dismissOnClickOutside = false,
+        shape = DownlyUiShapes.dialog,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Image(
                 bitmap = appIcon,
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.size(62.dp),
             )
-        },
-        title = {
             Text(
                 stringResource(R.string.update_downloading_title),
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp
             )
-        },
-        text = {
             Column(
                 Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -199,8 +206,6 @@ fun DownloadProgressDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
             OutlinedButton(
                 onClick = onCancel,
                 modifier = Modifier
@@ -210,11 +215,8 @@ fun DownloadProgressDialog(
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
-        },
-        shape = DownlyUiShapes.dialog,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    )
+        }
+    }
 }
 
 @Composable

@@ -136,6 +136,7 @@ class DownlyViewModel : ViewModel() {
             val migratedPureBlack = rawSavedTheme == "Pure Black"
             val savedTheme = if (migratedPureBlack) "Dark" else rawSavedTheme
             val pureBlack = settings.getBoolean("pure_black", migratedPureBlack)
+            val liquidGlass = settings.getBoolean("liquid_glass", true)
             val dynamicColor = settings.getBoolean("dynamic_color", false)
             val accentColorHex = settings.getString("accent_color_hex", "#22C55E")
                 ?.takeIf { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) }
@@ -151,6 +152,7 @@ class DownlyViewModel : ViewModel() {
             _state.value = _state.value.copy(
                 themeMode = savedTheme,
                 pureBlack = pureBlack,
+                liquidGlass = liquidGlass,
                 dynamicColor = dynamicColor,
                 accentColorHex = accentColorHex,
                 downloadSettings = downloadSettings,
@@ -258,6 +260,12 @@ class DownlyViewModel : ViewModel() {
         mutate { copy(pureBlack = value) }
         appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
             ?.edit()?.putBoolean("pure_black", value)?.apply()
+    }
+
+    fun setLiquidGlass(value: Boolean) {
+        mutate { copy(liquidGlass = value) }
+        appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)
+            ?.edit()?.putBoolean("liquid_glass", value)?.apply()
     }
 
     fun setDynamicColor(value: Boolean) {

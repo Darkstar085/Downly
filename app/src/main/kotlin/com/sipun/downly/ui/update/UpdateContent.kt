@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,6 +32,7 @@ import com.sipun.downly.core.update.AppUpdate
 import com.sipun.downly.core.update.DownloadProgress
 import com.sipun.downly.core.update.UpdateInstaller
 import com.sipun.downly.core.update.UpdateManager
+import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyDialogBorder
 import com.sipun.downly.ui.components.DownloadProgressDialog
@@ -245,14 +248,23 @@ fun UpdateContent(
     }
 
     if (checkingForUpdate) {
-        AlertDialog(
-            modifier = Modifier.downlyDialogBorder(),
-            shape = DownlyUiShapes.dialog,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+        DownlyGlassDialogOverlay(
             onDismissRequest = {},
-            title = { Text(stringResource(R.string.update_checking)) },
-            text = {
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            shape = DownlyUiShapes.dialog,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    stringResource(R.string.update_checking),
+                    style = MaterialTheme.typography.headlineSmall
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -264,62 +276,81 @@ fun UpdateContent(
                     )
                     Text(stringResource(R.string.update_checking_message))
                 }
-            },
-            confirmButton = {},
-        )
+            }
+        }
     }
 
     if (updateCheckFailed) {
-        AlertDialog(
-            modifier = Modifier.downlyDialogBorder(),
-            shape = DownlyUiShapes.dialog,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+        DownlyGlassDialogOverlay(
             onDismissRequest = {
                 updateCheckFailed = false
                 updateCheckError = null
             },
-            title = { Text(stringResource(R.string.update_check_failed)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            shape = DownlyUiShapes.dialog,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    stringResource(R.string.update_check_failed),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.update_check_failed_message))
                     Text(updateCheckError.orEmpty())
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        updateCheckFailed = false
-                        updateCheckError = null
-                        onRequestCheck()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text(stringResource(R.string.action_try_again))
+                    Button(
+                        onClick = {
+                            updateCheckFailed = false
+                            updateCheckError = null
+                            onRequestCheck()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    ) {
+                        Text(stringResource(R.string.action_try_again))
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 
     if (showNoUpdate) {
-        AlertDialog(
-            modifier = Modifier.downlyDialogBorder(),
-            shape = DownlyUiShapes.dialog,
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+        DownlyGlassDialogOverlay(
             onDismissRequest = { showNoUpdate = false },
-            title = { Text(stringResource(R.string.update_up_to_date)) },
-            text = {
+            shape = DownlyUiShapes.dialog,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    stringResource(R.string.update_up_to_date),
+                    style = MaterialTheme.typography.headlineSmall
+                )
                 Text(stringResource(R.string.update_latest_prefix) + BuildConfig.VERSION_NAME + ".")
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showNoUpdate = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text(stringResource(R.string.action_ok))
+                    Button(
+                        onClick = { showNoUpdate = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    ) {
+                        Text(stringResource(R.string.action_ok))
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 }
