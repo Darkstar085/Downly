@@ -306,6 +306,7 @@ fun DownlyApp(
                                             3 -> stringResource(R.string.about_title)
                                             4 -> stringResource(R.string.appearance_title)
                                             5 -> stringResource(R.string.permissions_title)
+                                            6 -> "Media Defaults"
                                             else -> "Downly"
                                         },
                                         fontWeight = FontWeight.ExtraBold
@@ -317,6 +318,7 @@ fun DownlyApp(
                                             3 -> stringResource(R.string.about_app_description)
                                             4 -> stringResource(R.string.appearance_description)
                                             5 -> stringResource(R.string.permissions_description)
+                                            6 -> "Lock FFmpeg, thumbnail and metadata defaults"
                                             else -> stringResource(R.string.home_tagline)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -385,6 +387,7 @@ fun DownlyApp(
                                     vm,
                                     Modifier.padding(padding),
                                     onOpenAppearance = { vm.setTab(4) },
+                                    onOpenMediaDefaults = { vm.setTab(6) },
                                     onOpenPermissions = { vm.setTab(5) },
                                     onOpenAbout = { vm.setTab(3) }
                                 )
@@ -393,6 +396,11 @@ fun DownlyApp(
                                     onCheckForUpdates = { requestAnotherUpdateCheck = true }
                                 )
                                 4 -> AppearanceScreen(
+                                    state = state,
+                                    vm = vm,
+                                    modifier = Modifier.padding(padding)
+                                )
+                                6 -> MediaDefaultsScreen(
                                     state = state,
                                     vm = vm,
                                     modifier = Modifier.padding(padding)

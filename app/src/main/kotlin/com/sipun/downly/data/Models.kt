@@ -75,6 +75,35 @@ data class DuplicateDownloadPrompt(
     val fileName: String
 )
 
+data class CustomMediaMetadata(
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val year: String = "",
+    val genre: String = "",
+    val comment: String = "",
+    val videoTitle: String = "",
+    val audioTitle: String = "",
+    val subtitleTitle: String = ""
+) {
+    fun hasAnyValue(): Boolean =
+        title.isNotBlank() || artist.isNotBlank() || album.isNotBlank() ||
+            year.isNotBlank() || genre.isNotBlank() || comment.isNotBlank() ||
+            videoTitle.isNotBlank() || audioTitle.isNotBlank() || subtitleTitle.isNotBlank()
+}
+
+data class MediaDefaults(
+    val videoFormat: String = "ASK",
+    val videoCodec: String = "ASK",
+    val videoFps: String = "ASK",
+    val videoAudioCodec: String = "ASK",
+    val audioFormat: String = "ASK",
+    val audioBitrate: String = "ASK",
+    val normalizeAudio: String = "ASK",
+    val embedThumbnail: String = "ASK",
+    val embedMetadata: String = "ASK"
+)
+
 data class DownloadSettings(
     val videoFormat: String = "Auto",
     val videoCodec: String = "Auto",
@@ -89,7 +118,11 @@ data class DownloadSettings(
     val audioChannels: String = "Original",
     val normalizeAudio: Boolean = false,
     val audioThumbnail: Boolean = true,
-    val audioMetadata: Boolean = true
+    val audioMetadata: Boolean = true,
+    val customThumbnailSource: String = "DEFAULT",
+    val customThumbnailUrl: String = "",
+    val customThumbnailUri: String = "",
+    val customMetadata: CustomMediaMetadata = CustomMediaMetadata()
 )
 
 data class ScreenState(
@@ -118,6 +151,7 @@ data class ScreenState(
     val qualityDropdownExpanded: Boolean = false,
     val historySearchQuery: String = "",
     val isSearchActive: Boolean = false,
-    val downloadSettings: DownloadSettings = DownloadSettings()
+    val downloadSettings: DownloadSettings = DownloadSettings(),
+    val mediaDefaults: MediaDefaults = MediaDefaults()
 )
 

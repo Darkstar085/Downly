@@ -16,6 +16,7 @@ import com.sipun.downly.core.notification.DownloadNotificationHelper
 import com.sipun.downly.core.service.DownloadWorkManager
 import com.sipun.downly.data.DownloadRecord
 import com.sipun.downly.data.DownloadSettings
+import com.sipun.downly.data.MediaDefaults
 import com.sipun.downly.data.DownloadStatus
 import com.sipun.downly.data.DuplicateDownloadPrompt
 import com.sipun.downly.data.HistoryStore
@@ -169,6 +170,7 @@ class DownlyViewModel : ViewModel() {
                 ?.uppercase(Locale.ROOT)
                 ?: "#22C55E"
             val downloadSettings = readDownloadSettings(settings)
+            val mediaDefaults = readMediaDefaults(settings)
             val restoredHistory = filterCancelled(
                 HistoryStore.readHistory(appContext!!, markActiveFailed = markActiveFailed)
             )
@@ -184,6 +186,7 @@ class DownlyViewModel : ViewModel() {
                 dynamicColor = dynamicColor,
                 accentColorHex = accentColorHex,
                 downloadSettings = downloadSettings,
+                mediaDefaults = mediaDefaults,
                 history = restoredHistory,
                 duplicatePrompt = restoredDuplicatePrompt
             )
@@ -245,7 +248,20 @@ class DownlyViewModel : ViewModel() {
             ?.putString("audio_channels", value.audioChannels)
             ?.putBoolean("audio_normalize", value.normalizeAudio)
             ?.putBoolean("audio_thumbnail", value.audioThumbnail)
-            ?.putBoolean("audio_metadata", value.audioMetadata)?.apply()
+            ?.putBoolean("audio_metadata", value.audioMetadata)
+            ?.putString("custom_thumb_source", value.customThumbnailSource)
+            ?.putString("custom_thumb_url", value.customThumbnailUrl)
+            ?.putString("custom_thumb_uri", value.customThumbnailUri)
+            ?.putString("custom_meta_title", value.customMetadata.title)
+            ?.putString("custom_meta_artist", value.customMetadata.artist)
+            ?.putString("custom_meta_album", value.customMetadata.album)
+            ?.putString("custom_meta_year", value.customMetadata.year)
+            ?.putString("custom_meta_genre", value.customMetadata.genre)
+            ?.putString("custom_meta_comment", value.customMetadata.comment)
+            ?.putString("custom_meta_video_title", value.customMetadata.videoTitle)
+            ?.putString("custom_meta_audio_title", value.customMetadata.audioTitle)
+            ?.putString("custom_meta_subtitle_title", value.customMetadata.subtitleTitle)
+            ?.apply()
     }
 
     private fun readDownloadSettings(p: android.content.SharedPreferences) = DownloadSettings(
@@ -262,7 +278,50 @@ class DownlyViewModel : ViewModel() {
         audioChannels = p.getString("audio_channels", "Original") ?: "Original",
         normalizeAudio = p.getBoolean("audio_normalize", false),
         audioThumbnail = p.getBoolean("audio_thumbnail", true),
-        audioMetadata = p.getBoolean("audio_metadata", true)
+        audioMetadata = p.getBoolean("audio_metadata", true),
+        customThumbnailSource = p.getString("custom_thumb_source", "DEFAULT") ?: "DEFAULT",
+        customThumbnailUrl = p.getString("custom_thumb_url", "") ?: "",
+        customThumbnailUri = p.getString("custom_thumb_uri", "") ?: "",
+        customMetadata = com.sipun.downly.data.CustomMediaMetadata(
+            title = p.getString("custom_meta_title", "") ?: "",
+            artist = p.getString("custom_meta_artist", "") ?: "",
+            album = p.getString("custom_meta_album", "") ?: "",
+            year = p.getString("custom_meta_year", "") ?: "",
+            genre = p.getString("custom_meta_genre", "") ?: "",
+            comment = p.getString("custom_meta_comment", "") ?: "",
+            videoTitle = p.getString("custom_meta_video_title", "") ?: "",
+            audioTitle = p.getString("custom_meta_audio_title", "") ?: "",
+            subtitleTitle = p.getString("custom_meta_subtitle_title", "") ?: ""
+        )
+    )
+
+    fun setMediaDefaults(value: MediaDefaults) {
+        mutate { copy(mediaDefaults = value) }
+        appContext?.getSharedPreferences("downly-settings", Context.MODE_PRIVATE)?.edit()
+            ?.putString("def_video_format", value.videoFormat)
+            ?.putString("def_video_codec", value.videoCodec)
+            ?.putString("def_video_fps", value.videoFps)
+            ?.putString("def_video_audio_codec", value.videoAudioCodec)
+            ?.putString("def_audio_format", value.audioFormat)
+            ?.putString("def_audio_bitrate", value.audioBitrate)
+            ?.putString("def_normalize_audio", value.normalizeAudio)
+            ?.putString("def_embed_thumbnail", value.embedThumbnail)
+            ?.putString("def_embed_metadata", value.embedMetadata)
+            ?.apply()
+    }
+
+    fun resetMediaDefaults() = setMediaDefaults(MediaDefaults())
+
+    private fun readMediaDefaults(p: android.content.SharedPreferences) = MediaDefaults(
+        videoFormat = p.getString("def_video_format", "ASK") ?: "ASK",
+        videoCodec = p.getString("def_video_codec", "ASK") ?: "ASK",
+        videoFps = p.getString("def_video_fps", "ASK") ?: "ASK",
+        videoAudioCodec = p.getString("def_video_audio_codec", "ASK") ?: "ASK",
+        audioFormat = p.getString("def_audio_format", "ASK") ?: "ASK",
+        audioBitrate = p.getString("def_audio_bitrate", "ASK") ?: "ASK",
+        normalizeAudio = p.getString("def_normalize_audio", "ASK") ?: "ASK",
+        embedThumbnail = p.getString("def_embed_thumbnail", "ASK") ?: "ASK",
+        embedMetadata = p.getString("def_embed_metadata", "ASK") ?: "ASK"
     )
 
     fun setAdvancedExpanded(value: Boolean) = mutate { copy(advancedExpanded = value) }
@@ -536,11 +595,24 @@ class DownlyViewModel : ViewModel() {
             mutate { copy(message = "This link is already active.") }
             return
         }
-        val selectedTitle = if (current.preview?.isDirectFile == true) {
+        val customMetaTitle = current.downloadSettings.customMetadata.title.trim()
+        val selectedTitle = if (customMetaTitle.isNotBlank()) {
+            customMetaTitle
+        } else if (current.preview?.isDirectFile == true) {
             current.customFileName.ifBlank { current.preview.title }
         } else {
             current.preview?.title ?: Uri.parse(url).host.orEmpty()
         }
+        val thumbEnabled = if (current.mode == MediaMode.AUDIO) current.downloadSettings.audioThumbnail else current.downloadSettings.videoThumbnail
+        val customThumb = if (thumbEnabled) {
+            when (current.downloadSettings.customThumbnailSource) {
+                "URL" -> current.downloadSettings.customThumbnailUrl.trim().takeIf { it.isNotBlank() }
+                "FILE" -> current.downloadSettings.customThumbnailUri.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                    if (raw.startsWith("/")) "file://$raw" else raw
+                }
+                else -> null
+            }
+        } else null
         val selectedQuality = qualityOverride
             ?: if (current.mode == MediaMode.VIDEO && current.quality == "Smart") current.recommendedQuality else current.quality
         val knownTotalBytes = when {
@@ -563,7 +635,7 @@ class DownlyViewModel : ViewModel() {
             mode = current.mode,
             quality = selectedQuality,
             totalBytes = knownTotalBytes?.takeIf { it > 0L },
-            thumbnailUrl = current.preview?.thumbnailUrl
+            thumbnailUrl = customThumb ?: current.preview?.thumbnailUrl
         )
         queueDownloadRecord(record)
         scheduleDownload(record, current.mode, selectedQuality)
@@ -662,7 +734,15 @@ class DownlyViewModel : ViewModel() {
         record: DownloadRecord,
         mode: MediaMode,
         quality: String
-    ): DownloadStatus = executeDownload(record, mode, quality, _state.value.downloadSettings)
+    ): DownloadStatus = executeDownload(
+        record,
+        mode,
+        quality,
+        com.sipun.downly.utils.resolveEffectiveSettings(
+            _state.value.downloadSettings,
+            _state.value.mediaDefaults
+        )
+    )
 
     fun flushHistoryForWorker(id: String) {
         val latch = java.util.concurrent.CountDownLatch(1)
@@ -727,7 +807,7 @@ class DownlyViewModel : ViewModel() {
                     "--postprocessor-args",
                     "ExtractAudio+ffmpeg_o:" + audioPostArgs.joinToString(" ")
                 )
-                if (includeOptionalToggles && settings.audioThumbnail) {
+                if (includeOptionalToggles && settings.audioThumbnail && !com.sipun.downly.utils.hasCustomThumbnail(settings, MediaMode.AUDIO)) {
                     request.addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg")
                 }
                 if (includeOptionalToggles && settings.audioMetadata) request.addOption("--embed-metadata")
@@ -764,7 +844,7 @@ class DownlyViewModel : ViewModel() {
                     request.addOption("--write-subs").addOption("--write-auto-subs")
                         .addOption("--sub-langs", "all")
                 }
-                if (includeOptionalToggles && settings.videoThumbnail) {
+                if (includeOptionalToggles && settings.videoThumbnail && !com.sipun.downly.utils.hasCustomThumbnail(settings, MediaMode.VIDEO)) {
                     request.addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg")
                 }
                 if (includeOptionalToggles && settings.videoMetadata) request.addOption("--embed-metadata")
@@ -918,10 +998,73 @@ class DownlyViewModel : ViewModel() {
                     mode,
                     quality
                 )
-            val outputFile = if (normalized != saved.name) {
+            val rawOutputFile = if (normalized != saved.name) {
                 val renamed = File(saved.parentFile, normalized)
                 if (saved.renameTo(renamed)) renamed else saved
             } else saved
+            var ffmpegFailed = false
+            val outputFile = run {
+                val inputExt = rawOutputFile.extension.lowercase(Locale.ROOT)
+                val shouldRunFfmpeg = com.sipun.downly.utils.needsFfmpegPostProcess(
+                    inputExt = inputExt,
+                    mode = mode,
+                    settings = settings,
+                    isDirectFile = mode == MediaMode.FILE
+                )
+                val isMediaInput = inputExt in setOf(
+                    "mp4", "mkv", "webm", "avi", "mov", "flv", "wmv", "3gp", "m4v", "ts",
+                    "mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma", "m4b"
+                )
+                if (shouldRunFfmpeg && isMediaInput) {
+                    setRecord(record.id) { copy(detail = "Processing with FFmpeg…") }
+                    val rawTargetExt = com.sipun.downly.utils.targetOutputExtension(inputExt, mode, settings)
+                    val targetExt = if (rawTargetExt == "webm" && com.sipun.downly.utils.hasCustomThumbnail(settings, mode)) {
+                        "mkv"
+                    } else {
+                        rawTargetExt
+                    }
+                    val baseTitle = (if (mode == MediaMode.AUDIO) settings.audioMetadata else settings.videoMetadata)
+                        .let { enabled -> if (enabled) settings.customMetadata.title.trim().takeIf { it.isNotBlank() } else null }
+                        ?.let { com.sipun.downly.utils.sanitizeFileName(it) }
+                        ?: rawOutputFile.nameWithoutExtension
+                    val processedFile = File(rawOutputFile.parentFile, "${baseTitle}_processed.$targetExt")
+                    val thumbFile = if (com.sipun.downly.utils.hasCustomThumbnail(settings, mode)) {
+                        com.sipun.downly.utils.prepareThumbnailJpg(context, settings, folder)
+                    } else null
+                    val args = com.sipun.downly.utils.buildFfmpegArgs(
+                        inputPath = rawOutputFile.absolutePath,
+                        outputPath = processedFile.absolutePath,
+                        thumbnailPath = thumbFile?.absolutePath,
+                        mode = mode,
+                        settings = settings
+                    )
+                    android.util.Log.i("DownlyFFmpeg", "Running FFmpeg for ${rawOutputFile.name} -> ${processedFile.name} (thumb=${thumbFile != null}, meta=${settings.customMetadata.hasAnyValue()})")
+                    val ok = com.sipun.downly.utils.runFfmpeg(context, args)
+                    android.util.Log.i("DownlyFFmpeg", "FFmpeg finished ok=$ok size=${processedFile.length()}")
+                    thumbFile?.delete()
+                    if (ok && processedFile.isFile && processedFile.length() > 0L) {
+                        val finalFile = File(rawOutputFile.parentFile, "$baseTitle.$targetExt")
+                        if (finalFile.absolutePath != processedFile.absolutePath) {
+                            if (finalFile.exists()) finalFile.delete()
+                            if (processedFile.renameTo(finalFile)) {
+                                if (rawOutputFile.absolutePath != finalFile.absolutePath && rawOutputFile.exists()) {
+                                    rawOutputFile.delete()
+                                }
+                                finalFile
+                            } else processedFile
+                        } else processedFile
+                    } else {
+                        ffmpegFailed = true
+                        processedFile.delete()
+                        rawOutputFile
+                    }
+                } else {
+                    rawOutputFile
+                }
+            }
+            val finalCompletionDetail = if (ffmpegFailed) {
+                "Download complete · optional settings skipped after an error"
+            } else completionDetail
             val duplicate = findExistingMedia(context, outputFile.name, mode, mediaIdentity)
             if (duplicate != null) {
                 if (cancelledIds.contains(record.id)) {
@@ -960,7 +1103,7 @@ class DownlyViewModel : ViewModel() {
             DownloadNotificationHelper.showComplete(context, notifId, record.title)
             setRecord(record.id) {
                 copy(
-                    status = DownloadStatus.COMPLETE, progress = 1f, detail = completionDetail,
+                    status = DownloadStatus.COMPLETE, progress = 1f, detail = finalCompletionDetail,
                     filePath = publicPath
                 )
             }

@@ -3,7 +3,11 @@ package com.sipun.downly.presentation.screens
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +95,7 @@ import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.theme.DownlyConcentricButton
+import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
 import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
@@ -786,49 +791,6 @@ fun DownloadScreen(
                         }
                     }
                 }
-
-                if (state.advancedExpanded) {
-                    DownlyGlassBottomSheetOverlay(
-                        onDismissRequest = { vm.setAdvancedExpanded(false) }
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Advanced options",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                TextButton(onClick = { vm.setDownloadSettings(com.sipun.downly.data.DownloadSettings()) }) {
-                                    Text("Reset", color = accentGreen, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            AdvancedDownloadSettingsSheetContent(
-                                mode = state.mode,
-                                settings = state.downloadSettings,
-                                onSettingsChange = vm::setDownloadSettings
-                            )
-                            DownlyConcentricButton(
-                                onClick = { vm.setAdvancedExpanded(false) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp, bottom = 8.dp)
-                            ) {
-                                Text("Done", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1049,6 +1011,84 @@ fun DownloadScreen(
                 }
             }
 
+            val canCustomizeDirect = com.sipun.downly.utils.isDirectMediaCustomizable(preview)
+            if (canCustomizeDirect) {
+                item {
+                    val directMode = if (com.sipun.downly.utils.isDirectAudioFile(preview)) MediaMode.AUDIO else MediaMode.VIDEO
+                    val effectiveDirect = remember(state.downloadSettings, state.mediaDefaults) {
+                        com.sipun.downly.utils.resolveEffectiveSettings(state.downloadSettings, state.mediaDefaults)
+                    }
+                    val lockedDirectCount = remember(state.mediaDefaults, directMode) {
+                        com.sipun.downly.utils.lockedDefaultCount(state.mediaDefaults, directMode)
+                    }
+                    val willReencode = remember(effectiveDirect, directMode) {
+                        com.sipun.downly.utils.requiresReencode(effectiveDirect, directMode)
+                    }
+                    Surface(
+                        onClick = { vm.setAdvancedExpanded(true) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = rememberGlassCardTint(),
+                        border = downlyCardBorder()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = accentGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            "Advanced options",
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            if (lockedDirectCount > 0) "$lockedDirectCount locked in Settings · FFmpeg, thumb & tags"
+                                            else "FFmpeg, custom thumbnail & metadata",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (willReencode) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.14f),
+                                    border = BorderStroke(0.75.dp, Color(0xFFF59E0B).copy(alpha = 0.34f))
+                                ) {
+                                    Text(
+                                        "Re-encode active: codec, FPS or bitrate changes use CPU & battery after download.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFFBBF24),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 DownlyConcentricButton(
                     onClick = vm::startBestDownload,
@@ -1066,6 +1106,64 @@ fun DownloadScreen(
             }
         }
     }
+
+    if (state.advancedExpanded && state.preview != null) {
+        val sheetMode = if (state.preview.isDirectFile && com.sipun.downly.utils.isDirectAudioFile(state.preview)) {
+            MediaMode.AUDIO
+        } else if (state.preview.isDirectFile) {
+            MediaMode.VIDEO
+        } else {
+            state.mode
+        }
+        DownlyGlassBottomSheetOverlay(
+            onDismissRequest = { vm.setAdvancedExpanded(false) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Advanced options",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(onClick = { vm.setDownloadSettings(com.sipun.downly.data.DownloadSettings()) }) {
+                        Text("Reset", color = accentGreen, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                AdvancedDownloadSettingsSheetContent(
+                    mode = sheetMode,
+                    settings = state.downloadSettings,
+                    defaults = state.mediaDefaults,
+                    isDirectFile = state.preview.isDirectFile,
+                    onSettingsChange = vm::setDownloadSettings,
+                    onOpenSettings = {
+                        vm.setAdvancedExpanded(false)
+                        vm.setTab(6)
+                    }
+                )
+                DownlyConcentricButton(
+                    onClick = { vm.setAdvancedExpanded(false) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 8.dp),
+                    primaryFill = true
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 
@@ -1073,10 +1171,71 @@ fun DownloadScreen(
 private fun AdvancedDownloadSettingsSheetContent(
     mode: MediaMode,
     settings: com.sipun.downly.data.DownloadSettings,
-    onSettingsChange: (com.sipun.downly.data.DownloadSettings) -> Unit
+    defaults: com.sipun.downly.data.MediaDefaults = com.sipun.downly.data.MediaDefaults(),
+    isDirectFile: Boolean = false,
+    onSettingsChange: (com.sipun.downly.data.DownloadSettings) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     val showVideo = mode == MediaMode.VIDEO
     val showAudio = mode == MediaMode.AUDIO
+    val embedThumbEnabled = when (defaults.embedThumbnail) {
+        "On" -> true
+        "Off" -> false
+        else -> if (showAudio) settings.audioThumbnail else settings.videoThumbnail
+    }
+    val embedMetaEnabled = when (defaults.embedMetadata) {
+        "On" -> true
+        "Off" -> false
+        else -> if (showAudio) settings.audioMetadata else settings.videoMetadata
+    }
+    val lockedCount = remember(defaults, mode) {
+        com.sipun.downly.utils.lockedDefaultCount(defaults, mode)
+    }
+    val thumbContext = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val savedPath = com.sipun.downly.utils.savePickedThumbnailToAppStorage(thumbContext, uri)
+            onSettingsChange(
+                settings.copy(
+                    customThumbnailSource = "FILE",
+                    customThumbnailUri = savedPath ?: uri.toString()
+                )
+            )
+        }
+    }
+
+    if (lockedCount > 0) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "$lockedCount option${if (lockedCount > 1) "s" else ""} hidden by Settings defaults",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onOpenSettings,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) {
+                    Text("Change", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1089,98 +1248,382 @@ private fun AdvancedDownloadSettingsSheetContent(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (showVideo) {
-                SettingRow(
-                    "Container",
-                    settings.videoFormat,
-                    listOf("Auto", "MP4", "MKV", "WebM")
-                ) {
-                    onSettingsChange(settings.copy(videoFormat = it))
+                if (defaults.videoFormat == "ASK") {
+                    SettingRow(
+                        "Container",
+                        settings.videoFormat,
+                        listOf("Auto", "MP4", "MKV", "WebM"),
+                        speedTag = if (isDirectFile) "Fast" else null
+                    ) { onSettingsChange(settings.copy(videoFormat = it)) }
                 }
-                SettingRow(
-                    "Video codec",
-                    settings.videoCodec,
-                    listOf("Auto", "H.264", "H.265", "AV1")
-                ) {
-                    onSettingsChange(settings.copy(videoCodec = it))
+                if (defaults.videoCodec == "ASK") {
+                    SettingRow(
+                        "Video codec",
+                        settings.videoCodec,
+                        listOf("Auto", "H.264", "H.265", "AV1"),
+                        speedTag = if (isDirectFile) "Re-encode" else null
+                    ) { onSettingsChange(settings.copy(videoCodec = it)) }
                 }
-                SettingRow(
-                    "FPS preference",
-                    settings.videoFps,
-                    listOf("Original", "30 fps", "60 fps")
-                ) {
-                    onSettingsChange(settings.copy(videoFps = it))
+                if (defaults.videoFps == "ASK") {
+                    SettingRow(
+                        "FPS preference",
+                        settings.videoFps,
+                        listOf("Original", "30 fps", "60 fps"),
+                        speedTag = if (isDirectFile) "Re-encode" else null
+                    ) { onSettingsChange(settings.copy(videoFps = it)) }
                 }
-                SettingRow(
-                    "Audio codec",
-                    settings.videoAudioCodec,
-                    listOf("Original", "AAC", "Opus")
-                ) {
-                    onSettingsChange(settings.copy(videoAudioCodec = it))
+                if (defaults.videoAudioCodec == "ASK") {
+                    SettingRow(
+                        "Audio codec",
+                        settings.videoAudioCodec,
+                        listOf("Original", "AAC", "Opus"),
+                        speedTag = if (isDirectFile) "Re-encode" else null
+                    ) { onSettingsChange(settings.copy(videoAudioCodec = it)) }
                 }
-                SettingToggleRow("Subtitles", settings.subtitles) {
-                    onSettingsChange(
-                        settings.copy(
-                            subtitles = it
-                        )
-                    )
+                if (!isDirectFile) {
+                    SettingToggleRow("Subtitles", settings.subtitles) {
+                        onSettingsChange(settings.copy(subtitles = it))
+                    }
                 }
-                SettingToggleRow("Embed thumbnail", settings.videoThumbnail) {
-                    onSettingsChange(
-                        settings.copy(videoThumbnail = it)
-                    )
+                if (defaults.embedThumbnail == "ASK") {
+                    SettingToggleRow("Embed thumbnail", settings.videoThumbnail) {
+                        onSettingsChange(settings.copy(videoThumbnail = it))
+                    }
                 }
-                SettingToggleRow("Embed metadata", settings.videoMetadata) {
-                    onSettingsChange(
-                        settings.copy(videoMetadata = it)
-                    )
+                if (defaults.embedMetadata == "ASK") {
+                    SettingToggleRow("Embed metadata", settings.videoMetadata) {
+                        onSettingsChange(settings.copy(videoMetadata = it))
+                    }
                 }
             }
             if (showAudio) {
-                SettingRow(
-                    "Format",
-                    settings.audioFormat,
-                    listOf("MP3", "M4A", "AAC", "FLAC", "WAV", "Opus")
-                ) {
-                    onSettingsChange(settings.copy(audioFormat = it))
+                if (defaults.audioFormat == "ASK") {
+                    SettingRow(
+                        "Format",
+                        settings.audioFormat,
+                        listOf("MP3", "M4A", "AAC", "FLAC", "WAV", "Opus"),
+                        speedTag = if (isDirectFile) "Re-encode" else null
+                    ) { onSettingsChange(settings.copy(audioFormat = it)) }
                 }
-                SettingRow(
-                    "Bitrate",
-                    settings.audioBitrate,
-                    listOf("96 kbps", "128 kbps", "192 kbps", "256 kbps", "320 kbps")
-                ) {
-                    onSettingsChange(settings.copy(audioBitrate = it))
+                if (defaults.audioBitrate == "ASK") {
+                    SettingRow(
+                        "Bitrate",
+                        settings.audioBitrate,
+                        listOf("Original", "96 kbps", "128 kbps", "192 kbps", "256 kbps", "320 kbps"),
+                        speedTag = if (isDirectFile) "Re-encode" else null
+                    ) { onSettingsChange(settings.copy(audioBitrate = it)) }
                 }
-                SettingRow(
-                    "Sample rate",
-                    settings.audioSampleRate,
-                    listOf("Original", "44.1 kHz", "48 kHz")
-                ) {
-                    onSettingsChange(settings.copy(audioSampleRate = it))
+                if (!isDirectFile) {
+                    SettingRow(
+                        "Sample rate",
+                        settings.audioSampleRate,
+                        listOf("Original", "44.1 kHz", "48 kHz")
+                    ) { onSettingsChange(settings.copy(audioSampleRate = it)) }
+                    SettingRow(
+                        "Channels",
+                        settings.audioChannels,
+                        listOf("Original", "Stereo", "Mono")
+                    ) { onSettingsChange(settings.copy(audioChannels = it)) }
                 }
-                SettingRow(
-                    "Channels",
-                    settings.audioChannels,
-                    listOf("Original", "Stereo", "Mono")
-                ) {
-                    onSettingsChange(settings.copy(audioChannels = it))
+                if (defaults.normalizeAudio == "ASK") {
+                    SettingToggleRow("Normalize volume", settings.normalizeAudio) {
+                        onSettingsChange(settings.copy(normalizeAudio = it))
+                    }
                 }
-                SettingToggleRow("Normalize volume", settings.normalizeAudio) {
-                    onSettingsChange(
-                        settings.copy(normalizeAudio = it)
-                    )
+                if (defaults.embedThumbnail == "ASK") {
+                    SettingToggleRow("Embed thumbnail", settings.audioThumbnail) {
+                        onSettingsChange(settings.copy(audioThumbnail = it))
+                    }
                 }
-                SettingToggleRow("Embed thumbnail", settings.audioThumbnail) {
-                    onSettingsChange(
-                        settings.copy(audioThumbnail = it)
-                    )
-                }
-                SettingToggleRow("Embed metadata", settings.audioMetadata) {
-                    onSettingsChange(
-                        settings.copy(audioMetadata = it)
-                    )
+                if (defaults.embedMetadata == "ASK") {
+                    SettingToggleRow("Embed metadata", settings.audioMetadata) {
+                        onSettingsChange(settings.copy(audioMetadata = it))
+                    }
                 }
             }
         }
+    }
+
+    if (embedThumbEnabled) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = rememberGlassInnerContainerColor(),
+        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "Custom thumbnail",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            val sources = listOf("DEFAULT" to "Default", "URL" to "Link URL", "FILE" to "Choose file")
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    sources.forEach { (key, label) ->
+                        val active = settings.customThumbnailSource == key
+                        Surface(
+                            onClick = { onSettingsChange(settings.copy(customThumbnailSource = key)) },
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent
+                        ) {
+                            Text(
+                                label,
+                                textAlign = TextAlign.Center,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            if (settings.customThumbnailSource == "URL") {
+                var thumbUrlText by remember { mutableStateOf(settings.customThumbnailUrl) }
+                LaunchedEffect(settings.customThumbnailUrl) {
+                    if (settings.customThumbnailUrl.isEmpty() && thumbUrlText.isNotEmpty()) {
+                        thumbUrlText = ""
+                    }
+                }
+                OutlinedTextField(
+                    value = thumbUrlText,
+                    onValueChange = {
+                        thumbUrlText = it
+                        onSettingsChange(settings.copy(customThumbnailUrl = it))
+                    },
+                    placeholder = { Text("https://example.com/poster.jpg") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (settings.customThumbnailSource == "FILE") {
+                DownlyConcentricButton(
+                    onClick = { imagePicker.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 44.dp,
+                    neutral = true
+                ) {
+                    Text(
+                        if (settings.customThumbnailUri.isBlank()) "Pick image from device" else "Change selected image",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            val thumbModel: Any? = when (settings.customThumbnailSource) {
+                "URL" -> settings.customThumbnailUrl.takeIf { it.isNotBlank() }
+                "FILE" -> settings.customThumbnailUri.takeIf { it.isNotBlank() }?.let { raw ->
+                    if (raw.startsWith("/")) java.io.File(raw) else raw
+                }
+                else -> null
+            }
+            if (thumbModel != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AsyncImage(
+                        model = thumbModel,
+                        contentDescription = "Custom thumbnail preview",
+                        modifier = Modifier
+                            .size(width = 56.dp, height = 40.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Text(
+                        "Will convert to JPG and embed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        runCatching { java.io.File(thumbContext.filesDir, "custom_cover.jpg").delete() }
+                        onSettingsChange(
+                            settings.copy(
+                                customThumbnailSource = "DEFAULT",
+                                customThumbnailUrl = "",
+                                customThumbnailUri = ""
+                            )
+                        )
+                    }) {
+                        Text("Clear", color = Color(0xFFEF4444), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    if (embedMetaEnabled) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = rememberGlassInnerContainerColor(),
+        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+    ) {
+        val meta = settings.customMetadata
+        var titleText by remember { mutableStateOf(meta.title) }
+        var videoTitleText by remember { mutableStateOf(meta.videoTitle) }
+        var audioTitleText by remember { mutableStateOf(meta.audioTitle) }
+        var subtitleTitleText by remember { mutableStateOf(meta.subtitleTitle) }
+        var artistText by remember { mutableStateOf(meta.artist) }
+        var yearText by remember { mutableStateOf(meta.year) }
+        var albumText by remember { mutableStateOf(meta.album) }
+        var genreText by remember { mutableStateOf(meta.genre) }
+        var commentText by remember { mutableStateOf(meta.comment) }
+        LaunchedEffect(meta) {
+            if (!meta.hasAnyValue()) {
+                titleText = ""
+                videoTitleText = ""
+                audioTitleText = ""
+                subtitleTitleText = ""
+                artistText = ""
+                yearText = ""
+                albumText = ""
+                genreText = ""
+                commentText = ""
+            }
+        }
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                if (showVideo) "Video metadata" else "Audio metadata",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            if (!showVideo) {
+                OutlinedTextField(
+                    value = titleText,
+                    onValueChange = {
+                        titleText = it
+                        onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(title = it)))
+                    },
+                    label = { Text("Title") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (showVideo) {
+                OutlinedTextField(
+                    value = videoTitleText,
+                    onValueChange = {
+                        videoTitleText = it
+                        onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(videoTitle = it)))
+                    },
+                    label = { Text("Video track title") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = audioTitleText,
+                    onValueChange = {
+                        audioTitleText = it
+                        onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(audioTitle = it)))
+                    },
+                    label = { Text("Audio track title") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = subtitleTitleText,
+                    onValueChange = {
+                        subtitleTitleText = it
+                        onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(subtitleTitle = it)))
+                    },
+                    label = { Text("Subtitle track title") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Blank fields remove existing tags (e.g. old video, audio and subtitle titles).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = artistText,
+                        onValueChange = {
+                            artistText = it
+                            onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(artist = it)))
+                        },
+                        label = { Text("Artist") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1.3f)
+                    )
+                    OutlinedTextField(
+                        value = yearText,
+                        onValueChange = {
+                            val trimmed = it.take(4)
+                            yearText = trimmed
+                            onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(year = trimmed)))
+                        },
+                        label = { Text("Year") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(0.7f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = albumText,
+                        onValueChange = {
+                            albumText = it
+                            onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(album = it)))
+                        },
+                        label = { Text("Album") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = genreText,
+                        onValueChange = {
+                            genreText = it
+                            onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(genre = it)))
+                        },
+                        label = { Text("Genre") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = {
+                        commentText = it
+                        onSettingsChange(settings.copy(customMetadata = settings.customMetadata.copy(comment = it)))
+                    },
+                    label = { Text("Comment") },
+                    maxLines = 2,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
     }
 }
 
@@ -1189,6 +1632,7 @@ private fun SettingRow(
     label: String,
     value: String,
     options: List<String>,
+    speedTag: String? = null,
     onSelect: (String) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1198,12 +1642,33 @@ private fun SettingRow(
             .heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            label,
+        Row(
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (speedTag != null) {
+                val tagColor = if (speedTag == "Fast") Color(0xFF22C55E) else Color(0xFFF59E0B)
+                Surface(
+                    shape = CircleShape,
+                    color = tagColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, tagColor.copy(alpha = 0.34f))
+                ) {
+                    Text(
+                        speedTag,
+                        color = tagColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
         Box {
             Surface(
                 onClick = { menuExpanded = true },

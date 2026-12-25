@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,11 +64,14 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -103,6 +107,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
@@ -148,12 +153,16 @@ fun SettingsScreen(
     vm: DownlyViewModel,
     modifier: Modifier,
     onOpenAppearance: () -> Unit = {},
+    onOpenMediaDefaults: () -> Unit = {},
     onOpenPermissions: () -> Unit = {},
     onOpenAbout: () -> Unit = {}
 ) {
     val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
     val cardBorder = rememberGlassCardBorderStroke()
     val cardColor = rememberGlassCardTint()
+    val lockedCount = remember(state.mediaDefaults) {
+        com.sipun.downly.utils.lockedDefaultCount(state.mediaDefaults, com.sipun.downly.data.MediaMode.VIDEO)
+    }
 
     Column(
         modifier = modifier
@@ -184,6 +193,31 @@ fun SettingsScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.Tune,
+                    title = "Media Defaults",
+                    subtitle = "Lock FFmpeg, thumbnail and metadata defaults globally",
+                    onClick = onOpenMediaDefaults,
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusPill(
+                                text = if (lockedCount == 0) "Ask all" else "$lockedCount locked",
+                                highlighted = lockedCount > 0
+                            )
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 )
 
@@ -222,6 +256,237 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+fun MediaDefaultsScreen(
+    state: ScreenState,
+    vm: DownlyViewModel,
+    modifier: Modifier = Modifier
+) {
+    val defs = state.mediaDefaults
+    val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f))
+            ) {
+                Text(
+                    "Pick a value instead of Ask every time to lock it globally and hide it from Advanced options.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+
+            MediaDefaultsSectionCard("Video Defaults") {
+                MediaDefaultRow("Container", "Wrapper format only", defs.videoFormat, true, listOf("ASK", "Auto", "MP4", "MKV", "WebM")) {
+                    vm.setMediaDefaults(defs.copy(videoFormat = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("Video codec", "Re-encodes direct files", defs.videoCodec, false, listOf("ASK", "Auto", "H.264", "H.265", "AV1")) {
+                    vm.setMediaDefaults(defs.copy(videoCodec = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("FPS preference", "Re-encodes when changed", defs.videoFps, false, listOf("ASK", "Original", "30 fps", "60 fps")) {
+                    vm.setMediaDefaults(defs.copy(videoFps = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("Video audio codec", "Transcodes audio stream", defs.videoAudioCodec, false, listOf("ASK", "Original", "AAC", "Opus")) {
+                    vm.setMediaDefaults(defs.copy(videoAudioCodec = it))
+                }
+            }
+
+            MediaDefaultsSectionCard("Audio Defaults") {
+                MediaDefaultRow("Audio format", "Output container or codec", defs.audioFormat, false, listOf("ASK", "MP3", "M4A", "FLAC", "Opus", "WAV")) {
+                    vm.setMediaDefaults(defs.copy(audioFormat = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("Audio bitrate", "Target quality for audio", defs.audioBitrate, false, listOf("ASK", "Original", "320 kbps", "192 kbps", "128 kbps")) {
+                    vm.setMediaDefaults(defs.copy(audioBitrate = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("Normalize volume", "Uses FFmpeg loudnorm", defs.normalizeAudio, false, listOf("ASK", "On", "Off")) {
+                    vm.setMediaDefaults(defs.copy(normalizeAudio = it))
+                }
+            }
+
+            MediaDefaultsSectionCard("Thumbnail & Metadata") {
+                MediaDefaultRow("Embed thumbnail", "Converts cover art to JPG", defs.embedThumbnail, true, listOf("ASK", "On", "Off")) {
+                    vm.setMediaDefaults(defs.copy(embedThumbnail = it))
+                }
+                AlignedDivider(hairlineColor)
+                MediaDefaultRow("Embed metadata", "Writes tags to container", defs.embedMetadata, true, listOf("ASK", "On", "Off")) {
+                    vm.setMediaDefaults(defs.copy(embedMetadata = it))
+                }
+            }
+
+            DownlyConcentricButton(
+                onClick = { vm.resetMediaDefaults() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                neutral = true
+            ) {
+                Text("Reset all to Ask every time", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaDefaultsSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title.uppercase(Locale.ROOT),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = DownlyUiShapes.card,
+            color = rememberGlassInnerContainerColor(),
+            border = downlyCardBorder()
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaDefaultRow(
+    label: String,
+    description: String,
+    value: String,
+    fast: Boolean,
+    options: List<String>,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val locked = value != "ASK"
+    val primary = MaterialTheme.colorScheme.primary
+    val chipColor = if (fast) Color(0xFF22C55E) else Color(0xFFF59E0B)
+    val displayLabel = if (locked) value else "Ask every time"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = chipColor.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, chipColor.copy(alpha = 0.34f))
+                ) {
+                    Text(
+                        if (fast) "Fast" else "Re-encode",
+                        color = chipColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box {
+            Surface(
+                onClick = { expanded = true },
+                shape = CircleShape,
+                color = if (locked) primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                border = BorderStroke(
+                    0.85.dp,
+                    if (locked) primary.copy(alpha = 0.34f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                )
+            ) {
+                Text(
+                    displayLabel,
+                    color = if (locked) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp
+            ) {
+                options.forEach { option ->
+                    val selected = option == value
+                    val labelText = if (option == "ASK") "Ask every time" else option
+                    DropdownMenuItem(
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) primary.copy(alpha = 0.16f) else Color.Transparent),
+                        text = {
+                            Text(
+                                labelText,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        onClick = { onSelect(option); expanded = false }
+                    )
+                }
+            }
+        }
     }
 }
 
