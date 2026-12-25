@@ -1,10 +1,14 @@
 package com.sipun.downly.data
 
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
+@Serializable
 enum class MediaMode { VIDEO, AUDIO, FILE }
+@Serializable
 enum class DownloadStatus { QUEUED, DOWNLOADING, PAUSED, COMPLETE, FAILED, CANCELLED }
 
+@Serializable
 data class DownloadRecord(
     val id: String = UUID.randomUUID().toString(),
     val url: String,
@@ -56,6 +60,7 @@ data class MediaPreview(
     val fileCategory: String = "FILE"
 )
 
+@Serializable
 data class DuplicateDownloadPrompt(
     val recordId: String,
     val sourcePath: String,

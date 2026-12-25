@@ -18,19 +18,19 @@ import com.sipun.downly.data.DownloadRecord
 import com.sipun.downly.data.DownloadSettings
 import com.sipun.downly.data.DownloadStatus
 import com.sipun.downly.data.DuplicateDownloadPrompt
+import com.sipun.downly.data.HistoryStore
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.MediaPreview
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.runtime.RuntimeBundleInstaller
 import com.sipun.downly.utils.buildMediaOptions
-import com.sipun.downly.utils.decodeText
 import com.sipun.downly.utils.defaultQualityFor
 import com.sipun.downly.utils.downloadFilenameQuality
-import com.sipun.downly.utils.encodeText
 import com.sipun.downly.utils.formatDuration
 import com.sipun.downly.utils.friendlyError
 import com.sipun.downly.utils.isValidUrl
 import com.sipun.downly.utils.mediaIdentityKey
+import com.sipun.downly.utils.normalizeUrl
 import com.sipun.downly.utils.recommendAudioOption
 import com.sipun.downly.utils.recommendQuality
 import com.sipun.youtubedl_android.YoutubeDL
@@ -90,8 +90,11 @@ class DownlyViewModel : ViewModel() {
     }
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val quickWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val persistenceWorker = Executors.newSingleThreadExecutor()
+    @Volatile
+    private var lastHistoryPersistAt = 0L
     private val _state = MutableStateFlow(ScreenState())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
     private var appContext: Context? = null
@@ -109,7 +112,11 @@ class DownlyViewModel : ViewModel() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    fun attach(context: Context, observeDownloadCompletion: Boolean = true) {
+    fun attach(
+        context: Context,
+        observeDownloadCompletion: Boolean = true,
+        markActiveFailed: Boolean = true
+    ) {
         if (appContext == null) {
             appContext = context.applicationContext
             if (observeDownloadCompletion) {
@@ -143,11 +150,13 @@ class DownlyViewModel : ViewModel() {
                 ?.uppercase(Locale.ROOT)
                 ?: "#22C55E"
             val downloadSettings = readDownloadSettings(settings)
-            val restoredHistory = filterCancelled(readHistory(appContext!!))
-            val rawPrompt = readDuplicatePrompt(appContext!!)
+            val restoredHistory = filterCancelled(
+                HistoryStore.readHistory(appContext!!, markActiveFailed = markActiveFailed)
+            )
+            val rawPrompt = HistoryStore.readDuplicatePrompt(appContext!!)
             val restoredDuplicatePrompt = duplicatePromptForHistory(restoredHistory, rawPrompt)
             if (restoredDuplicatePrompt == null && rawPrompt != null) {
-                clearDuplicatePrompt(appContext!!)
+                HistoryStore.clearDuplicatePrompt(appContext!!)
             }
             _state.value = _state.value.copy(
                 themeMode = savedTheme,
@@ -304,94 +313,39 @@ class DownlyViewModel : ViewModel() {
                 val baseDir = File(context.noBackupFilesDir, "youtubedl-android")
                 val packagesDir = File(baseDir, "packages")
 
-                val pythonArchive = File(runtimeDir, "libpython.zip.so")
-                if (pythonArchive.isFile) {
-                    val pythonDir = File(packagesDir, "python")
-                    val version =
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.sha256(pythonArchive)
-                    val root = File(pythonDir, "usr/lib")
-                    val versions = root.listFiles()?.filter {
-                        it.isDirectory && it.name.matches(Regex("python3\\.\\d+"))
-                    }.orEmpty()
-                    val isValid = versions.any { File(it, "encodings/__init__.py").isFile }
-                    if (!isValid || version != com.sipun.youtubedl_common.SharedPrefsHelper[context, "pythonLibVersion"]) {
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.installArchive(
-                            pythonArchive,
-                            pythonDir
-                        ) { staged ->
-                            val rootStaged = File(staged, "usr/lib")
-                            val versionsStaged = rootStaged.listFiles()?.filter {
-                                it.isDirectory && it.name.matches(Regex("python3\\.\\d+"))
-                            }.orEmpty()
-                            if (!versionsStaged.any { File(it, "encodings/__init__.py").isFile }) {
-                                throw IOException("Python runtime archive is missing its standard library")
-                            }
-                        }
-                        com.sipun.youtubedl_common.SharedPrefsHelper.update(
-                            context,
-                            "pythonLibVersion",
-                            version
-                        )
-                    }
-                }
-
-                val ffmpegArchive = File(runtimeDir, "libffmpeg.zip.so")
-                if (ffmpegArchive.isFile) {
-                    val ffmpegDir = File(packagesDir, "ffmpeg")
-                    val version =
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.sha256(ffmpegArchive)
-                    val libraryDirectory = File(ffmpegDir, "usr/lib")
-                    val needsInstall = !libraryDirectory.isDirectory ||
-                            libraryDirectory.list()?.isEmpty() != false ||
-                            version != com.sipun.youtubedl_common.SharedPrefsHelper[context, "ffmpegLibVersion"]
-                    if (needsInstall) {
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.installArchive(
-                            ffmpegArchive,
-                            ffmpegDir
-                        ) { staged ->
-                            val stagedLibraries = File(staged, "usr/lib")
-                            if (!stagedLibraries.isDirectory || stagedLibraries.list()
-                                    ?.isEmpty() != false
-                            ) {
-                                throw IOException("FFmpeg archive contains no runtime libraries")
-                            }
-                        }
-                        com.sipun.youtubedl_common.SharedPrefsHelper.update(
-                            context,
-                            "ffmpegLibVersion",
-                            version
-                        )
-                    }
-                }
-
-                val aria2cArchive = File(runtimeDir, "libaria2c.zip.so")
-                if (aria2cArchive.isFile) {
-                    val aria2cDir = File(packagesDir, "aria2c")
-                    val version =
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.sha256(aria2cArchive)
-                    val libraryDirectory = File(aria2cDir, "usr/lib")
-                    val needsInstall = !libraryDirectory.isDirectory ||
-                            libraryDirectory.list()?.isEmpty() != false ||
-                            version != com.sipun.youtubedl_common.SharedPrefsHelper[context, "aria2cLibVersion"]
-                    if (needsInstall) {
-                        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.installArchive(
-                            aria2cArchive,
-                            aria2cDir
-                        ) { staged ->
-                            val stagedLibraries = File(staged, "usr/lib")
-                            if (!stagedLibraries.isDirectory || stagedLibraries.list()
-                                    ?.isEmpty() != false
-                            ) {
-                                throw IOException("aria2 archive contains no runtime libraries")
-                            }
-                        }
-                        com.sipun.youtubedl_common.SharedPrefsHelper.update(
-                            context,
-                            "aria2cLibVersion",
-                            version
-                        )
-                    }
-                }
+                installRuntimeArchiveIfNeeded(
+                    context = context,
+                    archive = File(runtimeDir, "libpython.zip.so"),
+                    targetDir = File(packagesDir, "python"),
+                    prefsKey = "pythonLibVersion",
+                    isInstalledValid = { dir ->
+                        File(dir, "usr/lib").listFiles()?.any {
+                            it.isDirectory && it.name.matches(Regex("python3\\.\\d+")) &&
+                                File(it, "encodings/__init__.py").isFile
+                        } == true
+                    },
+                    invalidMessage = "Python runtime archive is missing its standard library"
+                )
+                installRuntimeArchiveIfNeeded(
+                    context = context,
+                    archive = File(runtimeDir, "libffmpeg.zip.so"),
+                    targetDir = File(packagesDir, "ffmpeg"),
+                    prefsKey = "ffmpegLibVersion",
+                    isInstalledValid = { dir ->
+                        File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
+                    },
+                    invalidMessage = "FFmpeg archive contains no runtime libraries"
+                )
+                installRuntimeArchiveIfNeeded(
+                    context = context,
+                    archive = File(runtimeDir, "libaria2c.zip.so"),
+                    targetDir = File(packagesDir, "aria2c"),
+                    prefsKey = "aria2cLibVersion",
+                    isInstalledValid = { dir ->
+                        File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
+                    },
+                    invalidMessage = "aria2 archive contains no runtime libraries"
+                )
 
                 com.sipun.ffmpeg.FFmpeg.init(context)
                 try {
@@ -493,13 +447,14 @@ class DownlyViewModel : ViewModel() {
                     audioOptions = mediaOptions.audioOptions,
                     isDirectFile = false
                 )
+                val nextMode = if (current.mode == MediaMode.FILE) MediaMode.VIDEO else current.mode
                 val location =
-                    if (current.mode == MediaMode.AUDIO) "Downloads/Downly/Music" else "Downloads/Downly/Videos"
+                    if (nextMode == MediaMode.AUDIO) "Downloads/Downly/Music" else "Downloads/Downly/Videos"
                 mutate {
                     copy(
                         busy = false,
                         preview = preview,
-                        mode = MediaMode.VIDEO,
+                        mode = nextMode,
                         downloadLocation = location,
                         recommendedQuality = recommendQuality(
                             preview.qualityOptions,
@@ -561,7 +516,7 @@ class DownlyViewModel : ViewModel() {
 
     fun startDownload(qualityOverride: String? = null) {
         val current = _state.value
-        val url = current.url.trim()
+        val url = normalizeUrl(current.url)
         if (!isValidUrl(url)) {
             mutate { copy(message = "Paste a valid http/https URL first.") }
             return
@@ -644,7 +599,7 @@ class DownlyViewModel : ViewModel() {
                 message = "Download cancelled"
             )
             _state.value = next
-            if (shouldClearPrompt) clearDuplicatePrompt(context)
+            if (shouldClearPrompt) HistoryStore.clearDuplicatePrompt(context)
             persistHistoryImmediately(context, next.history)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -665,40 +620,45 @@ class DownlyViewModel : ViewModel() {
         }
     }
 
+    private fun installRuntimeArchiveIfNeeded(
+        context: Context,
+        archive: File,
+        targetDir: File,
+        prefsKey: String,
+        isInstalledValid: (File) -> Boolean,
+        invalidMessage: String
+    ) {
+        if (!archive.isFile) return
+        val version = com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.sha256(archive)
+        if (isInstalledValid(targetDir) &&
+            version == com.sipun.youtubedl_common.SharedPrefsHelper[context, prefsKey]
+        ) return
+        com.sipun.youtubedl_common.utils.RuntimeArchiveUtils.installArchive(
+            archive,
+            targetDir
+        ) { staged ->
+            if (!isInstalledValid(staged)) throw IOException(invalidMessage)
+        }
+        com.sipun.youtubedl_common.SharedPrefsHelper.update(context, prefsKey, version)
+    }
+
     fun executeDownloadFromWorker(
         record: DownloadRecord,
         mode: MediaMode,
         quality: String
-    ) {
-        executeDownload(record, mode, quality, _state.value.downloadSettings)
-    }
+    ): DownloadStatus = executeDownload(record, mode, quality, _state.value.downloadSettings)
 
     fun flushHistoryForWorker(id: String) {
         val latch = java.util.concurrent.CountDownLatch(1)
         mainHandler.post { latch.countDown() }
         latch.await()
         val context = appContext ?: return
-        val stored = filterCancelled(readHistory(context))
         if (cancelledIds.contains(id)) {
-            val clean = stored.filterNot { it.id == id }
-            context.getSharedPreferences("downly-history", Context.MODE_PRIVATE)
-                .edit().putString("records", encodeHistory(clean)).commit()
+            HistoryStore.removeRecordById(context, id)
             return
         }
         val workerRecord = filterCancelled(_state.value.history).firstOrNull { it.id == id }
-        val merged = if (workerRecord != null) {
-            if (stored.any { it.id == id }) {
-                stored.map { if (it.id == id) workerRecord else it }
-            } else {
-                stored + workerRecord
-            }
-        } else {
-            stored
-        }
-        context.getSharedPreferences("downly-history", Context.MODE_PRIVATE)
-            .edit()
-            .putString("records", encodeHistory(filterCancelled(merged)))
-            .commit()
+        HistoryStore.mergeWorkerRecord(context, id, workerRecord)
     }
 
     private fun buildDownloadRequest(
@@ -798,8 +758,8 @@ class DownlyViewModel : ViewModel() {
         mode: MediaMode,
         quality: String,
         settings: DownloadSettings
-    ) {
-        if (cancelledIds.contains(record.id)) return
+    ): DownloadStatus {
+        if (cancelledIds.contains(record.id)) return DownloadStatus.CANCELLED
         try {
             setRecord(record.id) {
                 copy(
@@ -811,7 +771,7 @@ class DownlyViewModel : ViewModel() {
             val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
             val folder = File(root, record.id)
             if (!folder.exists() && !folder.mkdirs()) error("Unable to create download folder.")
-            if (cancelledIds.contains(record.id)) return
+            if (cancelledIds.contains(record.id)) return DownloadStatus.CANCELLED
             val notifId = record.id.hashCode()
             DownloadNotificationHelper.showProgress(
                 context,
@@ -864,7 +824,7 @@ class DownlyViewModel : ViewModel() {
                     )
                 )
             } catch (error: Exception) {
-                if (cancelledIds.contains(record.id)) return
+                if (cancelledIds.contains(record.id)) return DownloadStatus.CANCELLED
                 if (!hasOptionalToggles || error is YoutubeDL.CanceledException || pausedIds.contains(
                         record.id
                     )
@@ -881,7 +841,7 @@ class DownlyViewModel : ViewModel() {
                 )
                 optionalSettingsSkipped = true
             }
-            if (cancelledIds.contains(record.id)) return
+            if (cancelledIds.contains(record.id)) return DownloadStatus.CANCELLED
             val completionDetail = if (optionalSettingsSkipped) {
                 "Download complete · optional settings skipped after an error"
             } else {
@@ -940,42 +900,34 @@ class DownlyViewModel : ViewModel() {
             if (duplicate != null) {
                 if (cancelledIds.contains(record.id)) {
                     outputFile.delete()
-                    return
+                    return DownloadStatus.CANCELLED
                 }
+                val prompt = DuplicateDownloadPrompt(
+                    recordId = record.id,
+                    sourcePath = outputFile.absolutePath,
+                    existingUri = duplicate.first.toString(),
+                    existingPath = duplicate.second,
+                    mode = mode,
+                    fileName = outputFile.name
+                )
                 mutate {
                     copy(
-                        duplicatePrompt = DuplicateDownloadPrompt(
-                            recordId = record.id,
-                            sourcePath = outputFile.absolutePath,
-                            existingUri = duplicate.first.toString(),
-                            existingPath = duplicate.second,
-                            mode = mode,
-                            fileName = outputFile.name
-                        ),
+                        duplicatePrompt = prompt,
                         message = "This file is already downloaded. Choose whether to replace it."
                     )
                 }
-                persistDuplicatePrompt(
-                    context, DuplicateDownloadPrompt(
-                        recordId = record.id,
-                        sourcePath = outputFile.absolutePath,
-                        existingUri = duplicate.first.toString(),
-                        existingPath = duplicate.second,
-                        mode = mode,
-                        fileName = outputFile.name
-                    )
-                )
+                HistoryStore.writeDuplicatePrompt(context, prompt)
                 if (mediaIdentity != null) saveMediaIdMapping(
                     context,
                     mediaIdentity,
                     duplicate.first
                 )
                 setRecord(record.id) { copy(detail = "Waiting for duplicate choice…") }
-                return
+                return DownloadStatus.DOWNLOADING
             }
             if (cancelledIds.contains(record.id)) {
                 outputFile.delete()
-                return
+                return DownloadStatus.CANCELLED
             }
             val publicPath = publishToMediaStore(context, outputFile, mode, mediaIdentity)
             outputFile.delete()
@@ -986,11 +938,12 @@ class DownlyViewModel : ViewModel() {
                     filePath = publicPath
                 )
             }
+            return DownloadStatus.COMPLETE
         } catch (error: Exception) {
             if (cancelledIds.contains(record.id)) {
                 val notifId = record.id.hashCode()
                 appContext?.let { ctx -> DownloadNotificationHelper.cancel(ctx, notifId) }
-                return
+                return DownloadStatus.CANCELLED
             }
             val latest = _state.value.history.firstOrNull { it.id == record.id }
             val status = when {
@@ -1027,8 +980,9 @@ class DownlyViewModel : ViewModel() {
                     )
                 }
             }
+            return status
         } finally {
-            appContext?.let { persistHistory(it) }
+            appContext?.let { persistHistory(it, force = true) }
         }
     }
 
@@ -1141,7 +1095,7 @@ class DownlyViewModel : ViewModel() {
     fun resolveDuplicate(replaceExisting: Boolean) {
         val prompt = _state.value.duplicatePrompt ?: return
         val context = appContext ?: return
-        worker.execute {
+        quickWorker.execute {
             try {
                 val source = File(prompt.sourcePath)
                 if (replaceExisting) {
@@ -1243,6 +1197,16 @@ class DownlyViewModel : ViewModel() {
         )
         if (!publicDir.exists()) publicDir.mkdirs()
 
+        if (uri != null && uri.scheme == "content") {
+            val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
+            if (stream != null) {
+                stream.use { output ->
+                    source.inputStream().use { input -> input.copyTo(output) }
+                }
+                return existingPath.ifBlank { catInfo.relativeDir + source.name }
+            }
+        }
+
         val localTargetFile = File(publicDir, source.name)
 
         try {
@@ -1250,15 +1214,6 @@ class DownlyViewModel : ViewModel() {
             source.copyTo(localTargetFile, overwrite = true)
             return catInfo.relativeDir + source.name
         } catch (_: Exception) {
-        }
-
-        if (uri != null && uri.scheme == "content") {
-            val stream = resolver.openOutputStream(uri, "wt")
-                ?: return publishToMediaStore(context, source, mode, null)
-            stream.use { output ->
-                source.inputStream().use { input -> input.copyTo(output) }
-            }
-            return existingPath.ifBlank { catInfo.relativeDir + source.name }
         }
 
         return publishToMediaStore(context, source, mode, null)
@@ -1344,10 +1299,10 @@ class DownlyViewModel : ViewModel() {
     fun pause(record: DownloadRecord) {
         DownloadWorkManager.requestPause(record.id)
         appContext?.let { DownloadWorkManager.cancel(it, record.id) }
-        appContext?.let { DownloadNotificationHelper.cancel(it, record.id.hashCode()) }
         val current = _state.value.history.firstOrNull { it.id == record.id } ?: return
         if (current.status == DownloadStatus.QUEUED) {
             pausedIds.add(record.id)
+            appContext?.let { DownloadNotificationHelper.showPaused(it, record.id.hashCode(), record.title, record.id) }
             setRecord(record.id) {
                 copy(
                     status = DownloadStatus.PAUSED,
@@ -1358,6 +1313,7 @@ class DownlyViewModel : ViewModel() {
         }
         if (current.status == DownloadStatus.DOWNLOADING) {
             pausedIds.add(record.id)
+            appContext?.let { DownloadNotificationHelper.showPaused(it, record.id.hashCode(), record.title, record.id) }
             setRecord(record.id) { copy(status = DownloadStatus.PAUSED, detail = "Pausing…") }
             if (!YoutubeDL.destroyProcessById(record.id)) {
                 pausedIds.remove(record.id)
@@ -1374,6 +1330,7 @@ class DownlyViewModel : ViewModel() {
     fun resume(record: DownloadRecord) {
         val current = _state.value.history.firstOrNull { it.id == record.id } ?: return
         if (current.status != DownloadStatus.PAUSED) return
+        DownloadWorkManager.consumePauseRequest(record.id)
         cancelledIds.remove(record.id)
         pausedIds.remove(record.id)
         val mode = current.mode
@@ -1385,6 +1342,7 @@ class DownlyViewModel : ViewModel() {
     fun retry(record: DownloadRecord) {
         val current = _state.value.history.firstOrNull { it.id == record.id } ?: return
         if (current.status != DownloadStatus.FAILED) return
+        DownloadWorkManager.consumePauseRequest(record.id)
         cancelledIds.remove(record.id)
         pausedIds.remove(record.id)
         setRecord(record.id) {
@@ -1433,9 +1391,9 @@ class DownlyViewModel : ViewModel() {
         }
 
         if (context != null) {
-            if (shouldClearPrompt) clearDuplicatePrompt(context)
+            if (shouldClearPrompt) HistoryStore.clearDuplicatePrompt(context)
             persistHistoryImmediately(context, nextHistory)
-            worker.execute {
+            quickWorker.execute {
                 val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
                 File(root, record.id).deleteRecursively()
 
@@ -1486,7 +1444,7 @@ class DownlyViewModel : ViewModel() {
             copy(history = nextHistory, duplicatePrompt = nextPrompt)
         }
         if (context != null) {
-            if (shouldClearPrompt) clearDuplicatePrompt(context)
+            if (shouldClearPrompt) HistoryStore.clearDuplicatePrompt(context)
             persistHistoryImmediately(context, nextHistory)
         }
     }
@@ -1494,40 +1452,19 @@ class DownlyViewModel : ViewModel() {
     private fun filterCancelled(records: List<DownloadRecord>): List<DownloadRecord> =
         records.filterNot { cancelledIds.contains(it.id) }
 
-    private fun readHistory(context: Context): List<DownloadRecord> {
-        val stored = context.getSharedPreferences("downly-history", Context.MODE_PRIVATE)
-            .getString("records", null) ?: return emptyList()
-        return stored.lineSequence().mapNotNull { line ->
-            val p = line.split('|')
-            if (p.size < 8) return@mapNotNull null
-            runCatching {
-                val status = DownloadStatus.valueOf(p[3]).let {
-                    if (it == DownloadStatus.DOWNLOADING || it == DownloadStatus.QUEUED) DownloadStatus.FAILED else it
-                }
-                DownloadRecord(
-                    id = p[0], url = decodeText(p[1]), title = decodeText(p[2]), status = status,
-                    progress = p[4].toFloatOrNull() ?: 0f, detail = decodeText(p[5]),
-                    filePath = p[6].takeIf { it != "-" }?.let(::decodeText),
-                    timestamp = p[7].toLongOrNull() ?: System.currentTimeMillis(),
-                    mode = p.getOrNull(8)?.let { runCatching { MediaMode.valueOf(it) }.getOrNull() }
-                        ?: MediaMode.VIDEO,
-                    quality = p.getOrNull(9)?.let(::decodeText) ?: "Best"
-                )
-            }.getOrNull()
-        }.filterNot { cancelledIds.contains(it.id) }.toList()
-    }
-
     private fun persistHistory(
         context: Context,
-        snapshot: List<DownloadRecord> = _state.value.history
+        snapshot: List<DownloadRecord> = _state.value.history,
+        force: Boolean = false
     ) {
         if (!historyLoaded || cleared || persistenceWorker.isShutdown) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastHistoryPersistAt < 1_000L) return
+        lastHistoryPersistAt = now
         val filtered = filterCancelled(snapshot)
-        val encoded = encodeHistory(filtered)
         try {
             persistenceWorker.execute {
-                context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-                    .putString("records", encoded).commit()
+                HistoryStore.writeHistory(context, filtered, commit = true)
             }
         } catch (_: Exception) {
         }
@@ -1535,73 +1472,35 @@ class DownlyViewModel : ViewModel() {
 
     private fun persistHistoryImmediately(context: Context, snapshot: List<DownloadRecord>) {
         if (!historyLoaded || cleared || persistenceWorker.isShutdown) return
+        lastHistoryPersistAt = System.currentTimeMillis()
         val saved = java.util.concurrent.CountDownLatch(1)
         val filtered = filterCancelled(snapshot)
-        val encoded = encodeHistory(filtered)
         val submitted = runCatching {
             persistenceWorker.execute {
-                context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-                    .putString("records", encoded).commit()
+                HistoryStore.writeHistory(context, filtered, commit = true)
                 saved.countDown()
             }
         }.isSuccess
         if (submitted) saved.await()
     }
 
-    private fun persistDuplicatePrompt(context: Context, prompt: DuplicateDownloadPrompt) {
-        context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-            .putString(
-                "duplicate_prompt", listOf(
-                    prompt.recordId, prompt.sourcePath, prompt.existingUri, prompt.existingPath,
-                    prompt.mode.name, prompt.fileName
-                ).joinToString("|") { encodeText(it) })
-            .apply()
-    }
-
     private fun clearDuplicatePrompt(context: Context) {
-        context.getSharedPreferences("downly-history", Context.MODE_PRIVATE).edit()
-            .remove("duplicate_prompt").apply()
+        HistoryStore.clearDuplicatePrompt(context)
     }
-
-    private fun readDuplicatePrompt(context: Context): DuplicateDownloadPrompt? {
-        val encoded = context.getSharedPreferences("downly-history", Context.MODE_PRIVATE)
-            .getString("duplicate_prompt", null) ?: return null
-        val parts = encoded.split('|')
-        if (parts.size != 6) return null
-        return runCatching {
-            DuplicateDownloadPrompt(
-                recordId = decodeText(parts[0]), sourcePath = decodeText(parts[1]),
-                existingUri = decodeText(parts[2]), existingPath = decodeText(parts[3]),
-                mode = MediaMode.valueOf(decodeText(parts[4])), fileName = decodeText(parts[5])
-            )
-        }.getOrNull()
-    }
-
-    private fun encodeHistory(snapshot: List<DownloadRecord>): String =
-        snapshot.joinToString("\n") { item ->
-            listOf(
-                item.id,
-                encodeText(item.url),
-                encodeText(item.title),
-                item.status.name,
-                item.progress.toString(),
-                encodeText(item.detail),
-                item.filePath?.let(::encodeText) ?: "-",
-                item.timestamp.toString(),
-                item.mode.name,
-                encodeText(item.quality)
-            ).joinToString("|")
-        }
 
     private fun reloadRecordFromWorker(id: String) {
         if (cancelledIds.contains(id)) return
         val context = appContext ?: return
-        val historyFromStore = filterCancelled(readHistory(context))
+        val historyFromStore = filterCancelled(
+            HistoryStore.readHistory(context, markActiveFailed = false)
+        )
         val updated = historyFromStore.firstOrNull { it.id == id } ?: return
-        val restoredPrompt =
-            duplicatePromptForHistory(historyFromStore, readDuplicatePrompt(context))
+        val restoredPrompt = duplicatePromptForHistory(
+            historyFromStore,
+            HistoryStore.readDuplicatePrompt(context)
+        )
         if (restoredPrompt == null && _state.value.duplicatePrompt?.recordId == id) {
-            clearDuplicatePrompt(context)
+            HistoryStore.clearDuplicatePrompt(context)
         }
         mutate {
             copy(
@@ -1620,9 +1519,14 @@ class DownlyViewModel : ViewModel() {
         if (cleared) return
         mainHandler.post {
             if (cleared) return@post
-            val next = _state.value.change()
+            val previous = _state.value
+            val next = previous.change()
             _state.value = next
-            appContext?.let { persistHistory(it, next.history) }
+            if (next.history != previous.history) {
+                val statusChanged = next.history.size != previous.history.size ||
+                    next.history.zip(previous.history).any { (a, b) -> a.id != b.id || a.status != b.status }
+                appContext?.let { persistHistory(it, next.history, force = statusChanged) }
+            }
         }
     }
 
@@ -1660,6 +1564,7 @@ class DownlyViewModel : ViewModel() {
             }
         }
         worker.shutdownNow()
+        quickWorker.shutdownNow()
         persistenceWorker.shutdown()
     }
 }

@@ -178,7 +178,7 @@ internal class UpdateReleaseClient(
             instanceFollowRedirects = true
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "Downly")
-            setRequestProperty("X-GitHub-Api-Version", "2026-03-10")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }
 
     private fun encodePath(value: String): String =

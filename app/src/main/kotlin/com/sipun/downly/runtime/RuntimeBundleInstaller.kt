@@ -1,6 +1,7 @@
 package com.sipun.downly.runtime
 
 import android.content.Context
+import com.sipun.downly.utils.sha256Hex
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
@@ -9,7 +10,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 object RuntimeBundleInstaller {
@@ -293,18 +293,7 @@ object RuntimeBundleInstaller {
         }
     }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun sha256(file: File): String = sha256Hex(file)
 
     private fun deleteRecursively(file: File) {
         if (file.isDirectory) file.listFiles()?.forEach(::deleteRecursively)

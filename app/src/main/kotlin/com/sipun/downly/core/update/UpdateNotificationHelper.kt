@@ -48,7 +48,7 @@ object UpdateNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(context.getString(R.string.update_notification_available_title))
             .setContentText(
                 context.getString(
@@ -57,7 +57,7 @@ object UpdateNotificationHelper {
                 )
             )
             .addAction(
-                R.mipmap.ic_launcher,
+                R.drawable.ic_stat_downly,
                 context.getString(R.string.update_whats_new),
                 pendingIntent
             )
@@ -82,7 +82,7 @@ object UpdateNotificationHelper {
         if (!canNotify(context)) return
         createChannel(context)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(context.getString(R.string.update_downloading_title))
             .setContentText(
                 context.getString(
@@ -128,7 +128,7 @@ object UpdateNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(context.getString(R.string.update_notification_downloaded_title))
             .setContentText(context.getString(R.string.update_notification_downloaded_text))
             .setContentIntent(pendingIntent)
@@ -147,7 +147,7 @@ object UpdateNotificationHelper {
         createChannel(context)
         context.getSystemService(NotificationManager::class.java).cancel(DOWNLOAD_ID)
         NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(context.getString(R.string.update_notification_failed_title))
             .setContentText(context.getString(R.string.update_notification_failed_text))
             .setAutoCancel(true)

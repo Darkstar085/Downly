@@ -10,8 +10,11 @@ import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.MediaOptions
 import com.sipun.downly.data.QualityOption
 import com.sipun.youtubedl_android.mapper.VideoFormat
+import java.io.File
+import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -368,6 +371,19 @@ fun sanitizeFileName(name: String, fallback: String = "download"): String {
     return base.ifBlank { fallback }
 }
 
+fun sha256Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
 fun normalizeUrl(value: String): String {
     var trimmed = value.trim()
     if (trimmed.isBlank()) return ""
@@ -376,18 +392,6 @@ fun normalizeUrl(value: String): String {
     else if (trimmed.startsWith("ttps://")) trimmed = "https://" + trimmed.removePrefix("ttps://")
     else if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
         trimmed = "https://" + trimmed
-    }
-    val knownExts =
-        listOf(".apk", ".zip", ".pdf", ".mp4", ".mp3", ".png", ".jpg", ".jpeg", ".webp", ".md")
-    for (ext in knownExts) {
-        val idx = trimmed.indexOf(ext, ignoreCase = true)
-        if (idx > 0) {
-            val after = trimmed.substring(idx + ext.length)
-            if (after.length in 1..2 && after.all { it.isLetter() }) {
-                trimmed = trimmed.substring(0, idx + ext.length)
-                break
-            }
-        }
     }
     return trimmed
 }

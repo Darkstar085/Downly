@@ -120,21 +120,26 @@ class DownloadWorker(
 
         val viewModel = DownlyViewModel()
         try {
-            viewModel.attach(applicationContext, observeDownloadCompletion = false)
+            viewModel.attach(
+                applicationContext,
+                observeDownloadCompletion = false,
+                markActiveFailed = false
+            )
             var attempts = 0
             while (!viewModel.state.value.initialized && attempts++ < 120) {
                 delay(500)
             }
             if (!viewModel.state.value.initialized) return@withContext Result.retry()
 
-            viewModel.executeDownloadFromWorker(
+            val finalStatus = viewModel.executeDownloadFromWorker(
                 record,
                 mode,
                 record.quality
             )
             viewModel.flushHistoryForWorker(id)
             DownloadWorkManager.notifyFinished(id)
-            Result.success()
+            if (finalStatus == com.sipun.downly.data.DownloadStatus.FAILED) Result.failure()
+            else Result.success()
         } finally {
             viewModel.release()
         }

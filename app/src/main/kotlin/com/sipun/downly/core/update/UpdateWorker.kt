@@ -139,7 +139,7 @@ class UpdateDownloadWorker(
                 "Downly/" + applicationContext.packageManager
                     .getPackageInfo(applicationContext.packageName, 0).versionName
             )
-            setRequestProperty("X-GitHub-Api-Version", "2026-03-10")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }
 
         try {

@@ -98,7 +98,7 @@ object DownloadNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(title)
             .setContentText(NotificationProgressFormatter.progressText(percent, detail))
             .setContentIntent(pendingIntent)
@@ -136,7 +136,7 @@ object DownloadNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(title)
             .setContentText("Download paused")
             .setContentIntent(pendingIntent)
@@ -181,7 +181,7 @@ object DownloadNotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle("Download Complete")
             .setContentText(title)
             .setContentIntent(pendingIntent)
@@ -217,7 +217,7 @@ object DownloadNotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle("Download Failed")
             .setContentText("$title: $error")
             .setContentIntent(pendingIntent)

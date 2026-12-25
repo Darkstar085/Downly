@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.sipun.downly.core.service.DownloadWorkManager
+import com.sipun.downly.data.DownloadStatus
+import com.sipun.downly.data.HistoryStore
 import com.sipun.youtubedl_android.YoutubeDL
 
 class DownloadNotificationActionReceiver : BroadcastReceiver() {
@@ -17,13 +19,21 @@ class DownloadNotificationActionReceiver : BroadcastReceiver() {
                 DownloadWorkManager.requestPause(downloadId)
                 DownloadWorkManager.cancel(context, downloadId)
                 YoutubeDL.destroyProcessById(downloadId)
+                HistoryStore.updateRecordStatus(
+                    context,
+                    downloadId,
+                    DownloadStatus.PAUSED,
+                    "Paused · tap Resume to continue"
+                )
                 DownloadNotificationHelper.showPaused(context, notificationId, title, downloadId)
             }
 
             DownloadNotificationHelper.ACTION_CANCEL,
             DownloadNotificationHelper.ACTION_REMOVE -> {
+                DownloadWorkManager.consumePauseRequest(downloadId)
                 DownloadWorkManager.cancel(context, downloadId)
                 YoutubeDL.destroyProcessById(downloadId)
+                HistoryStore.removeRecordById(context, downloadId)
                 DownloadNotificationHelper.cancel(context, notificationId)
             }
         }

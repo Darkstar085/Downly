@@ -12,7 +12,24 @@ class MediaUtilsAuditTest {
         assertEquals("https://example.com/a", normalizeUrl("https//example.com/a"))
         assertEquals("http://example.com/a", normalizeUrl("http//example.com/a"))
         assertEquals("https://example.com/a", normalizeUrl("example.com/a"))
+        assertEquals("https://example.md/page", normalizeUrl("https://example.md/page"))
+        assertEquals("https://site.com/file.mp4a", normalizeUrl("https://site.com/file.mp4a"))
+        assertEquals("https://site.com/archive.zipx", normalizeUrl("https://site.com/archive.zipx"))
         assertEquals("", normalizeUrl("   "))
+    }
+
+    @Test
+    fun sha256HexMatchesKnownDigest() {
+        val temp = java.io.File.createTempFile("downly-sha", ".bin")
+        try {
+            temp.writeBytes("abc".toByteArray())
+            assertEquals(
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                sha256Hex(temp)
+            )
+        } finally {
+            temp.delete()
+        }
     }
 
     @Test
