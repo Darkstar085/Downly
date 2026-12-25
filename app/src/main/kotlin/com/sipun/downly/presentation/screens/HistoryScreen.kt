@@ -439,10 +439,16 @@ fun DownloadCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val sizeLabel = details.size.takeIf { it != "—" }
-                ?: record.totalBytes?.takeIf { it > 0L }?.let { com.sipun.downly.utils.formatBytes(it) }
+            val actualSize = details.size.takeIf { it != "—" }
+            val estimatedSize = record.totalBytes?.takeIf { it > 0L }?.let { com.sipun.downly.utils.formatBytes(it) }
                 ?: downloadTotalSize(record.detail)
+            val sizeLabel = actualSize
+                ?: estimatedSize?.let {
+                    if (record.status == DownloadStatus.COMPLETE) it else "~$it"
+                }
                 ?: "—"
+            val embedSkipped = record.status == DownloadStatus.COMPLETE &&
+                record.detail.contains("optional settings skipped", ignoreCase = true)
             val metaLine = buildList {
                 if (details.fileType.isNotBlank()) add(details.fileType)
                 if (sizeLabel != "—") add(sizeLabel)
@@ -450,6 +456,7 @@ fun DownloadCard(
                     .takeIf { it.isNotBlank() && !it.startsWith("video:") && !it.startsWith("audio:") && it != "Best" && it != "Smart" }
                 if (!qualityText.isNullOrBlank()) add(qualityText)
                 if (record.status == DownloadStatus.PAUSED) add("Paused")
+                if (embedSkipped) add("Embed skipped")
                 if (record.status == DownloadStatus.COMPLETE) add(
                     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(record.timestamp))
                 )

@@ -727,7 +727,9 @@ class DownlyViewModel : ViewModel() {
                     "--postprocessor-args",
                     "ExtractAudio+ffmpeg_o:" + audioPostArgs.joinToString(" ")
                 )
-                if (includeOptionalToggles && settings.audioThumbnail) request.addOption("--embed-thumbnail")
+                if (includeOptionalToggles && settings.audioThumbnail) {
+                    request.addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg")
+                }
                 if (includeOptionalToggles && settings.audioMetadata) request.addOption("--embed-metadata")
             } else {
                 val explicitSelector =
@@ -762,7 +764,9 @@ class DownlyViewModel : ViewModel() {
                     request.addOption("--write-subs").addOption("--write-auto-subs")
                         .addOption("--sub-langs", "all")
                 }
-                if (includeOptionalToggles && settings.videoThumbnail) request.addOption("--embed-thumbnail")
+                if (includeOptionalToggles && settings.videoThumbnail) {
+                    request.addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg")
+                }
                 if (includeOptionalToggles && settings.videoMetadata) request.addOption("--embed-metadata")
             }
         }
