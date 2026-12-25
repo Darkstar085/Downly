@@ -14,6 +14,8 @@
 
     <!-- Settings & Appearance -->
     <string name="appearance_title">Appearance</string>
+    <string name="appearance_description">Theme, liquid glass, and accent color</string>
+    <string name="settings_about_description">Version, updates, and open source</string>
     <string name="theme_title">Theme</string>
     <string name="theme_description">System, light, or dark mode</string>
     <string name="pure_black_title">Pure black</string>
@@ -91,6 +93,18 @@
     <string name="clear_finished_failed">Clear finished and failed</string>
     <string name="file_not_found_media_library">File not found in your media library.</string>
     <string name="no_app_to_play_file">No app is available to play this file.</string>
+
+    <!-- Permissions -->
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_description">Notifications, battery, and installs</string>
+    <string name="permission_notifications_title">Notifications</string>
+    <string name="permission_notifications_description">Download progress and update alerts</string>
+    <string name="permission_battery_title">Battery optimizations</string>
+    <string name="permission_battery_description">Keep background downloads running</string>
+    <string name="permission_install_title">Install unknown apps</string>
+    <string name="permission_install_description">Install verified in-app updates</string>
+    <string name="permission_allowed">Allowed</string>
+    <string name="permission_allow">Allow</string>
 
     <!-- Battery Optimization -->
     <string name="battery_optimization_dialog_title">Disable battery restrictions</string>

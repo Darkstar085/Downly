@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.screens.AboutScreen
+import com.sipun.downly.presentation.screens.AppearanceScreen
+import com.sipun.downly.presentation.screens.PermissionsScreen
 import com.sipun.downly.presentation.screens.SettingsScreen
 import com.sipun.downly.presentation.theme.DownlyTheme
 import org.junit.Assert.assertTrue
@@ -22,8 +24,10 @@ class SettingsAboutUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun settingsShowsPureBlackToggleAndAccentPicker() {
+    fun settingsShowsTabsOnly() {
         val vm = DownlyViewModel()
+        var openedAppearance = false
+        var openedPermissions = false
         var openedAbout = false
         composeRule.setContent {
             DownlyTheme(darkTheme = true, pureBlack = false) {
@@ -31,20 +35,59 @@ class SettingsAboutUiTest {
                     state = ScreenState(themeMode = "Dark", pureBlack = false, accentColorHex = "#22C55E"),
                     vm = vm,
                     modifier = Modifier,
+                    onOpenAppearance = { openedAppearance = true },
+                    onOpenPermissions = { openedPermissions = true },
                     onOpenAbout = { openedAbout = true }
                 )
             }
         }
 
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onNodeWithText("Permissions").assertIsDisplayed()
+        composeRule.onNodeWithText("About").assertIsDisplayed()
+        composeRule.onNodeWithText("#22C55E").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Appearance").performClick()
+        assertTrue(openedAppearance)
+
+        composeRule.onNodeWithText("Permissions").performClick()
+        assertTrue(openedPermissions)
+
+        composeRule.onNodeWithText("About").performClick()
+        assertTrue(openedAbout)
+    }
+
+    @Test
+    fun appearanceShowsThemePureBlackLiquidGlassAndAccentPicker() {
+        val vm = DownlyViewModel()
+        composeRule.setContent {
+            DownlyTheme(darkTheme = true, pureBlack = false) {
+                AppearanceScreen(
+                    state = ScreenState(themeMode = "Dark", pureBlack = false, accentColorHex = "#22C55E"),
+                    vm = vm,
+                    modifier = Modifier
+                )
+            }
+        }
+
         composeRule.onNodeWithText("Theme").assertIsDisplayed()
         composeRule.onNodeWithText("Pure black").assertIsDisplayed()
         composeRule.onNodeWithText("Liquid glass").assertIsDisplayed()
         composeRule.onNodeWithText("Accent color").assertIsDisplayed()
         composeRule.onNodeWithText("#22C55E").assertIsDisplayed()
+    }
 
-        composeRule.onNodeWithText("Downly").performClick()
-        assertTrue(openedAbout)
+    @Test
+    fun permissionsShowsAllThreeAppPermissions() {
+        composeRule.setContent {
+            DownlyTheme(darkTheme = true) {
+                PermissionsScreen()
+            }
+        }
+
+        composeRule.onNodeWithText("Notifications").assertIsDisplayed()
+        composeRule.onNodeWithText("Battery optimizations").assertIsDisplayed()
+        composeRule.onNodeWithText("Install unknown apps").assertIsDisplayed()
     }
 
     @Test

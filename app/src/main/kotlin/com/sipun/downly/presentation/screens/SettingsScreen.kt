@@ -1,9 +1,20 @@
 package com.sipun.downly.presentation.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.ImageView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -35,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.BugReport
@@ -47,7 +59,9 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -133,7 +147,89 @@ fun SettingsScreen(
     state: ScreenState,
     vm: DownlyViewModel,
     modifier: Modifier,
+    onOpenAppearance: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
     onOpenAbout: () -> Unit = {}
+) {
+    val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val cardBorder = rememberGlassCardBorderStroke()
+    val cardColor = rememberGlassCardTint()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = cardBorder
+        ) {
+            Column {
+                SettingsRow(
+                    icon = Icons.Rounded.Palette,
+                    title = stringResource(R.string.appearance_title),
+                    subtitle = stringResource(R.string.appearance_description),
+                    onClick = onOpenAppearance,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.Security,
+                    title = stringResource(R.string.permissions_title),
+                    subtitle = stringResource(R.string.permissions_description),
+                    onClick = onOpenPermissions,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.about_title),
+                    subtitle = stringResource(R.string.settings_about_description),
+                    onClick = onOpenAbout,
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+fun AppearanceScreen(
+    state: ScreenState,
+    vm: DownlyViewModel,
+    modifier: Modifier = Modifier
 ) {
     var showThemePreferences by remember { mutableStateOf(false) }
     val darkTheme = when (state.themeMode) {
@@ -164,141 +260,87 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 760.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .widthIn(max = 760.dp)
+                .animateContentSize(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = cardBorder
         ) {
-            SectionLabel(stringResource(R.string.appearance_title))
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = cardBorder
-            ) {
-                Column {
-                    SettingsRow(
-                        icon = selectedThemeIcon,
-                        title = stringResource(R.string.theme_title),
-                        subtitle = stringResource(R.string.theme_description),
-                        onClick = { showThemePreferences = true },
-                        trailing = {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                border = BorderStroke(
-                                    0.75.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                                )
-                            ) {
-                                Text(
-                                    selectedThemeName,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    )
-
-                    AlignedDivider(hairlineColor)
-
-                    SettingsRow(
-                        icon = Icons.Rounded.Contrast,
-                        title = stringResource(R.string.pure_black_title),
-                        subtitle = stringResource(
-                            if (darkTheme) R.string.pure_black_description
-                            else R.string.pure_black_unavailable
-                        ),
-                        enabled = darkTheme,
-                        onClick = { if (darkTheme) vm.setPureBlack(!state.pureBlack) },
-                        trailing = {
-                            DownlySwitch(
-                                checked = state.pureBlack && darkTheme,
-                                onCheckedChange = vm::setPureBlack,
-                                enabled = darkTheme
-                            )
-                        }
-                    )
-
-                    AlignedDivider(hairlineColor)
-
-                    SettingsRow(
-                        icon = Icons.Rounded.BlurOn,
-                        title = stringResource(R.string.liquid_glass_title),
-                        subtitle = stringResource(R.string.liquid_glass_description),
-                        onClick = { vm.setLiquidGlass(!state.liquidGlass) },
-                        trailing = {
-                            DownlySwitch(
-                                checked = state.liquidGlass,
-                                onCheckedChange = vm::setLiquidGlass
-                            )
-                        }
-                    )
-
-                    AlignedDivider(hairlineColor)
-
-                    SettingsRow(
-                        icon = Icons.Rounded.Palette,
-                        title = stringResource(R.string.dynamic_color_title),
-                        subtitle = stringResource(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) R.string.dynamic_color_description
-                            else R.string.dynamic_color_unavailable
-                        ),
-                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                        trailing = {
-                            DownlySwitch(
-                                checked = state.dynamicColor,
-                                onCheckedChange = vm::setDynamicColor,
-                                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                            )
-                        }
-                    )
-
-                    AlignedDivider(hairlineColor)
-
-                    AccentColorPickerSection(
-                        selectedHex = state.accentColorHex,
-                        enabled = !dynamicEnabled,
-                        onSelectHex = vm::setAccentColorHex
-                    )
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 760.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SectionLabel(stringResource(R.string.about_title))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = cardBorder
-            ) {
+            Column {
                 SettingsRow(
-                    icon = Icons.Rounded.Info,
-                    title = stringResource(R.string.about_app_title),
-                    subtitle = stringResource(R.string.about_app_description),
-                    onClick = onOpenAbout,
+                    icon = selectedThemeIcon,
+                    title = stringResource(R.string.theme_title),
+                    subtitle = stringResource(R.string.theme_description),
+                    onClick = { showThemePreferences = true },
                     trailing = {
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        StatusPill(text = selectedThemeName, highlighted = true)
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.Contrast,
+                    title = stringResource(R.string.pure_black_title),
+                    subtitle = stringResource(
+                        if (darkTheme) R.string.pure_black_description
+                        else R.string.pure_black_unavailable
+                    ),
+                    enabled = darkTheme,
+                    onClick = { if (darkTheme) vm.setPureBlack(!state.pureBlack) },
+                    trailing = {
+                        DownlySwitch(
+                            checked = state.pureBlack && darkTheme,
+                            onCheckedChange = vm::setPureBlack,
+                            enabled = darkTheme
                         )
                     }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.BlurOn,
+                    title = stringResource(R.string.liquid_glass_title),
+                    subtitle = stringResource(R.string.liquid_glass_description),
+                    onClick = { vm.setLiquidGlass(!state.liquidGlass) },
+                    trailing = {
+                        DownlySwitch(
+                            checked = state.liquidGlass,
+                            onCheckedChange = vm::setLiquidGlass
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.Palette,
+                    title = stringResource(R.string.dynamic_color_title),
+                    subtitle = stringResource(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) R.string.dynamic_color_description
+                        else R.string.dynamic_color_unavailable
+                    ),
+                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    trailing = {
+                        DownlySwitch(
+                            checked = state.dynamicColor,
+                            onCheckedChange = vm::setDynamicColor,
+                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                AccentColorPickerSection(
+                    selectedHex = state.accentColorHex,
+                    enabled = !dynamicEnabled,
+                    onSelectHex = vm::setAccentColorHex
                 )
             }
         }
@@ -364,6 +406,178 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun PermissionsScreen(
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun isNotificationsGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
+    fun isBatteryUnrestricted(): Boolean =
+        context.getSystemService(PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    fun canInstallUpdates(): Boolean =
+        context.packageManager.canRequestPackageInstalls()
+
+    var notificationsGranted by remember { mutableStateOf(isNotificationsGranted()) }
+    var batteryGranted by remember { mutableStateOf(isBatteryUnrestricted()) }
+    var installGranted by remember { mutableStateOf(canInstallUpdates()) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsGranted = granted || isNotificationsGranted()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = isNotificationsGranted()
+                batteryGranted = isBatteryUnrestricted()
+                installGranted = canInstallUpdates()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val hairlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val cardBorder = rememberGlassCardBorderStroke()
+    val cardColor = rememberGlassCardTint()
+    val allowedLabel = stringResource(R.string.permission_allowed)
+    val allowLabel = stringResource(R.string.permission_allow)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = cardColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = cardBorder
+        ) {
+            Column {
+                SettingsRow(
+                    icon = Icons.Rounded.Notifications,
+                    title = stringResource(R.string.permission_notifications_title),
+                    subtitle = stringResource(R.string.permission_notifications_description),
+                    onClick = {
+                        if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                )
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    trailing = {
+                        StatusPill(
+                            text = if (notificationsGranted) allowedLabel else allowLabel,
+                            highlighted = notificationsGranted
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    title = stringResource(R.string.permission_battery_title),
+                    subtitle = stringResource(R.string.permission_battery_description),
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            )
+                        } catch (_: Exception) {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    trailing = {
+                        StatusPill(
+                            text = if (batteryGranted) allowedLabel else allowLabel,
+                            highlighted = batteryGranted
+                        )
+                    }
+                )
+
+                AlignedDivider(hairlineColor)
+
+                SettingsRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = stringResource(R.string.permission_install_title),
+                    subtitle = stringResource(R.string.permission_install_description),
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            )
+                        } catch (_: Exception) {
+                        }
+                    },
+                    trailing = {
+                        StatusPill(
+                            text = if (installGranted) allowedLabel else allowLabel,
+                            highlighted = installGranted
+                        )
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun StatusPill(
+    text: String,
+    highlighted: Boolean
+) {
+    val color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = CircleShape,
+        color = color.copy(alpha = if (highlighted) 0.14f else 0.08f),
+        border = BorderStroke(0.75.dp, color.copy(alpha = if (highlighted) 0.28f else 0.20f))
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 

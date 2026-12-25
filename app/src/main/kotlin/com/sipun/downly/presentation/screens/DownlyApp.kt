@@ -231,7 +231,7 @@ fun DownlyApp(
         if (state.duplicatePrompt != null) showBatteryPrompt = false
     }
     BackHandler(enabled = state.tab != 0) {
-        vm.setTab(if (state.tab == 3) 2 else 0)
+        vm.setTab(if (state.tab >= 3) 2 else 0)
     }
 
     val darkTheme = when (state.themeMode) {
@@ -275,7 +275,7 @@ fun DownlyApp(
                             navigationIcon = {
                                 if (state.tab != 0) {
                                     DownlyGlassIconButton(
-                                        onClick = { vm.setTab(if (state.tab == 3) 2 else 0) },
+                                        onClick = { vm.setTab(if (state.tab >= 3) 2 else 0) },
                                         modifier = Modifier.padding(start = 6.dp)
                                     ) {
                                         Icon(
@@ -295,6 +295,8 @@ fun DownlyApp(
                                             1 -> "Downloads"
                                             2 -> stringResource(R.string.settings_title)
                                             3 -> stringResource(R.string.about_title)
+                                            4 -> stringResource(R.string.appearance_title)
+                                            5 -> stringResource(R.string.permissions_title)
                                             else -> "Downly"
                                         },
                                         fontWeight = FontWeight.ExtraBold
@@ -304,6 +306,8 @@ fun DownlyApp(
                                             1 -> "Active and completed downloads"
                                             2 -> stringResource(R.string.settings_subtitle)
                                             3 -> stringResource(R.string.about_app_description)
+                                            4 -> stringResource(R.string.appearance_description)
+                                            5 -> stringResource(R.string.permissions_description)
                                             else -> stringResource(R.string.home_tagline)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -371,11 +375,21 @@ fun DownlyApp(
                                     state,
                                     vm,
                                     Modifier.padding(padding),
+                                    onOpenAppearance = { vm.setTab(4) },
+                                    onOpenPermissions = { vm.setTab(5) },
                                     onOpenAbout = { vm.setTab(3) }
                                 )
-                                else -> AboutScreen(
+                                3 -> AboutScreen(
                                     modifier = Modifier.padding(padding),
                                     onCheckForUpdates = { requestAnotherUpdateCheck = true }
+                                )
+                                4 -> AppearanceScreen(
+                                    state = state,
+                                    vm = vm,
+                                    modifier = Modifier.padding(padding)
+                                )
+                                else -> PermissionsScreen(
+                                    modifier = Modifier.padding(padding)
                                 )
                             }
                         }
