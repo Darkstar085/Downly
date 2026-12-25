@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -90,9 +91,13 @@ import com.sipun.downly.data.MediaMode
 import com.sipun.downly.data.ScreenState
 import com.sipun.downly.presentation.DownlyViewModel
 import com.sipun.downly.presentation.theme.DownlyConcentricButton
+import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
 import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
+import com.sipun.downly.presentation.theme.FilePlaceholderThumb
+import com.sipun.downly.presentation.theme.resolveFileVisual
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
+import com.sipun.downly.presentation.theme.rememberGlassInnerContainerColor
 import com.sipun.downly.utils.formatBytes
 
 @Composable
@@ -280,8 +285,7 @@ fun DownloadScreen(
                     } else if (
                         state.preview == null &&
                         state.message.isNotBlank() &&
-                        state.message != "Downloader ready" &&
-                        state.message != "Starting downloader…"
+                        state.message !in NON_ERROR_HOME_MESSAGES
                     ) {
                         Text(
                             state.message,
@@ -312,35 +316,15 @@ fun DownloadScreen(
                         CategoryCard(
                             icon = Icons.Rounded.PlayArrow,
                             iconTint = MaterialTheme.colorScheme.primary,
-                            title = "Videos",
-                            subtitle = "YouTube, MP4, MKV...",
+                            title = "Video",
+                            subtitle = "YT, Insta, X, MKV",
                             modifier = Modifier.weight(1f)
                         )
                         CategoryCard(
                             icon = Icons.Rounded.MusicNote,
                             iconTint = Color(0xFF8C55B5),
-                            title = "Music",
-                            subtitle = "MP3, M4A, FLAC...",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CategoryCard(
-                            icon = Icons.Rounded.Image,
-                            iconTint = Color(0xFF14B8A6),
-                            title = "Images",
-                            subtitle = "JPG, PNG, WEBP...",
-                            modifier = Modifier.weight(1f)
-                        )
-                        CategoryCard(
-                            icon = Icons.Rounded.Description,
-                            iconTint = Color(0xFF3B82F6),
-                            title = "Documents",
-                            subtitle = "PDF, DOC, XLS, TXT...",
+                            title = "Audio",
+                            subtitle = "MP3, M4A, FLAC",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -353,14 +337,14 @@ fun DownloadScreen(
                             icon = Icons.Rounded.FolderZip,
                             iconTint = Color(0xFFF59E0B),
                             title = "Archives",
-                            subtitle = "ZIP, RAR, 7Z, ISO...",
+                            subtitle = "ZIP, RAR, CBR",
                             modifier = Modifier.weight(1f)
                         )
                         CategoryCard(
-                            icon = Icons.Rounded.Android,
-                            iconTint = Color(0xFF10B981),
-                            title = "Apps & Tools",
-                            subtitle = "APK, EXE, DEB...",
+                            icon = Icons.Rounded.Description,
+                            iconTint = Color(0xFF3B82F6),
+                            title = "Files",
+                            subtitle = "APK, PDF, Images",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -478,215 +462,372 @@ fun DownloadScreen(
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Download as",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                val isVideo = state.mode == MediaMode.VIDEO
+                val isAudio = state.mode == MediaMode.AUDIO
+                val selectedVideoOpt = preview.qualityOptions.firstOrNull {
+                    state.quality == "video:${it.formatSelector}" ||
+                        (state.quality == "Smart" && it.quality == state.recommendedQuality)
+                } ?: preview.qualityOptions.firstOrNull()
+                val selectedAudioOpt = preview.audioOptions.firstOrNull {
+                    state.quality == "audio:${it.formatId}"
+                } ?: preview.audioOptions.firstOrNull()
+                val selectedQualityLabel = if (isVideo) {
+                    selectedVideoOpt?.quality ?: state.recommendedQuality
+                } else {
+                    selectedAudioOpt?.quality ?: "Best audio"
+                }
+                val selectedSizeLabel = if (isVideo) {
+                    selectedVideoOpt?.estimatedBytes?.let(::formatBytes)
+                } else {
+                    selectedAudioOpt?.estimatedBytes?.let(::formatBytes)
+                }
+                val advancedSummary = if (isVideo) {
+                    val subs = if (state.downloadSettings.subtitles) "Subs On" else "Subs Off"
+                    "${state.downloadSettings.videoFormat} · ${state.downloadSettings.videoCodec} · $subs"
+                } else {
+                    "${state.downloadSettings.audioFormat} · ${state.downloadSettings.audioBitrate}"
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = CircleShape,
+                        color = rememberGlassCardTint(),
+                        border = rememberGlassCardBorderStroke()
                     ) {
-                        val isVideo = state.mode == MediaMode.VIDEO
-                        Surface(
-                            onClick = { vm.setMode(MediaMode.VIDEO) },
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(80.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isVideo) accentGreen.copy(alpha = 0.15f) else rememberGlassCardTint(),
-                            border = BorderStroke(
-                                if (isVideo) 2.dp else 1.dp,
-                                if (isVideo) accentGreen else MaterialTheme.colorScheme.outlineVariant.copy(
-                                    alpha = 0.5f
-                                )
-                            )
+                                .fillMaxSize()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            listOf(
+                                Triple(MediaMode.VIDEO, "Video", Icons.Rounded.Movie),
+                                Triple(MediaMode.AUDIO, "Audio only", Icons.Rounded.MusicNote)
+                            ).forEach { (modeItem, label, icon) ->
+                                val selected = state.mode == modeItem
+                                Surface(
+                                    onClick = { vm.setMode(modeItem) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                    shape = CircleShape,
+                                    color = if (selected) accentGreen.copy(alpha = 0.16f) else Color.Transparent,
+                                    border = if (selected) BorderStroke(
+                                        0.85.dp,
+                                        accentGreen.copy(alpha = 0.30f)
+                                    ) else null
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.Movie,
-                                        contentDescription = null,
-                                        tint = if (isVideo) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        "Video",
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isVideo) accentGreen else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp)
+                                    ) {
+                                        Icon(
+                                            icon,
+                                            contentDescription = null,
+                                            tint = if (selected) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
-                                Text(
-                                    "(with audio)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
+                    }
 
-                        val isAudio = state.mode == MediaMode.AUDIO
-                        Surface(
-                            onClick = { vm.setMode(MediaMode.AUDIO) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(80.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isAudio) accentGreen.copy(alpha = 0.15f) else rememberGlassCardTint(),
-                            border = BorderStroke(
-                                if (isAudio) 2.dp else 1.dp,
-                                if (isAudio) accentGreen else MaterialTheme.colorScheme.outlineVariant.copy(
-                                    alpha = 0.5f
-                                )
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
+                        border = rememberGlassCardBorderStroke()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                onClick = { vm.setQualityDropdownExpanded(true) },
+                                color = Color.Transparent,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = if (isAudio) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
                                     Text(
-                                        "Audio",
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isAudio) accentGreen else MaterialTheme.colorScheme.onSurface
+                                        "Quality",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            selectedQualityLabel,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (!selectedSizeLabel.isNullOrBlank()) {
+                                            Text(
+                                                "· $selectedSizeLabel",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = accentGreen
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Choose quality",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
-                                Text(
-                                    "(audio only) (MP3, M4A, etc.)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
+                            }
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+                            )
+
+                            Surface(
+                                onClick = { vm.setAdvancedExpanded(true) },
+                                color = Color.Transparent,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "Advanced options",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            advancedSummary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = "Open advanced options",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    DownlyConcentricButton(
+                        onClick = {
+                            val qualityParam = if (isVideo) {
+                                selectedVideoOpt?.let { "video:${it.formatSelector}" }
+                            } else {
+                                selectedAudioOpt?.let { "audio:${it.formatId}" }
+                            }
+                            vm.startDownload(qualityParam)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 52.dp,
+                        primaryFill = true
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            if (!selectedSizeLabel.isNullOrBlank()) "Download · $selectedSizeLabel" else "Download",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+
+                if (state.qualityDropdownExpanded) {
+                    DownlyGlassBottomSheetOverlay(
+                        onDismissRequest = { vm.setQualityDropdownExpanded(false) }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                if (isVideo) "Select video quality" else "Select audio quality",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (isVideo) {
+                                    preview.qualityOptions.forEach { option ->
+                                        val isSelected = selectedVideoOpt?.quality == option.quality
+                                        val recommended = option.quality == state.recommendedQuality
+                                        Surface(
+                                            onClick = {
+                                                vm.setQuality("video:${option.formatSelector}")
+                                                vm.setQualityDropdownExpanded(false)
+                                            },
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (isSelected) accentGreen.copy(alpha = 0.16f) else rememberGlassInnerContainerColor(),
+                                            border = BorderStroke(
+                                                0.85.dp,
+                                                if (isSelected) accentGreen.copy(alpha = 0.36f)
+                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        if (recommended) "${option.quality} (Recommended)" else option.quality,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isSelected) accentGreen else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Rounded.Check,
+                                                            contentDescription = null,
+                                                            tint = accentGreen,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    option.estimatedBytes?.let(::formatBytes) ?: "—",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isSelected) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    preview.audioOptions.forEach { option ->
+                                        val isSelected = selectedAudioOpt?.formatId == option.formatId
+                                        Surface(
+                                            onClick = {
+                                                vm.setQuality("audio:${option.formatId}")
+                                                vm.setQualityDropdownExpanded(false)
+                                            },
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (isSelected) accentGreen.copy(alpha = 0.16f) else rememberGlassInnerContainerColor(),
+                                            border = BorderStroke(
+                                                0.85.dp,
+                                                if (isSelected) accentGreen.copy(alpha = 0.36f)
+                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    option.quality,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isSelected) accentGreen else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    option.estimatedBytes?.let(::formatBytes) ?: "—",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isSelected) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            DownlyConcentricButton(
+                                onClick = { vm.setQualityDropdownExpanded(false) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 8.dp)
+                            ) {
+                                Text("Close", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Quality",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Box {
-                        Surface(
-                            onClick = { vm.setQualityDropdownExpanded(!state.qualityDropdownExpanded) },
+                if (state.advancedExpanded) {
+                    DownlyGlassBottomSheetOverlay(
+                        onDismissRequest = { vm.setAdvancedExpanded(false) }
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = rememberGlassCardTint(),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val currentLabel = if (state.mode == MediaMode.VIDEO) {
-                                    val opt =
-                                        preview.qualityOptions.firstOrNull { it.quality == state.recommendedQuality }
-                                    if (opt != null) "${opt.quality} (Recommended)" else "1080p (Recommended)"
-                                } else {
-                                    "Highest Audio Quality"
-                                }
                                 Text(
-                                    currentLabel,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    "Advanced options",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                Icon(
-                                    Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Expand",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                TextButton(onClick = { vm.setDownloadSettings(com.sipun.downly.data.DownloadSettings()) }) {
+                                    Text("Reset", color = accentGreen, fontWeight = FontWeight.SemiBold)
+                                }
                             }
-                        }
-
-                        DropdownMenu(
-                            expanded = state.qualityDropdownExpanded,
-                            onDismissRequest = { vm.setQualityDropdownExpanded(false) }
-                        ) {
-                            if (state.mode == MediaMode.VIDEO) {
-                                preview.qualityOptions.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text("${option.quality} ${if (option.quality == state.recommendedQuality) " (Recommended)" else ""}") },
-                                        onClick = {
-                                            vm.setQuality("video:${option.formatSelector}")
-                                            vm.setQualityDropdownExpanded(false)
-                                        }
-                                    )
-                                }
-                            } else {
-                                preview.audioOptions.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text("${option.quality} (${option.formatId})") },
-                                        onClick = {
-                                            vm.setQuality("audio:${option.formatId}")
-                                            vm.setQualityDropdownExpanded(false)
-                                        }
-                                    )
-                                }
+                            AdvancedDownloadSettingsSheetContent(
+                                mode = state.mode,
+                                settings = state.downloadSettings,
+                                onSettingsChange = vm::setDownloadSettings
+                            )
+                            DownlyConcentricButton(
+                                onClick = { vm.setAdvancedExpanded(false) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 8.dp)
+                            ) {
+                                Text("Done", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
-                }
-            }
-
-            item {
-                AdvancedDownloadSettings(
-                    mode = state.mode,
-                    settings = state.downloadSettings,
-                    onSettingsChange = vm::setDownloadSettings
-                )
-            }
-
-            item {
-                DownlyConcentricButton(
-                    onClick = vm::startBestDownload,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 52.dp,
-                    primaryFill = true
-                ) {
-                    Icon(
-                        Icons.Rounded.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text("Download", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
         }
@@ -709,20 +850,15 @@ fun DownloadScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(60.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.InsertDriveFile,
-                                    contentDescription = null,
-                                    tint = accentGreen,
-                                    modifier = Modifier.size(32.dp)
-                                )
+                            val directVisual = remember(preview.fileExtension, preview.mimeType) {
+                                resolveFileVisual(preview.fileExtension, preview.mimeType, MediaMode.FILE)
                             }
+                            FilePlaceholderThumb(
+                                visual = directVisual,
+                                modifier = Modifier.size(62.dp),
+                                cornerRadius = 15.dp,
+                                iconSize = 26.dp
+                            )
 
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -914,68 +1050,6 @@ fun DownloadScreen(
             }
 
             item {
-                Surface(
-                    onClick = { vm.setAdvancedExpanded(!state.advancedExpanded) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = rememberGlassCardTint(),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Settings,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    "Advanced options",
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                            Icon(
-                                if (state.advancedExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (state.advancedExpanded) {
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(
-                                    alpha = 0.4f
-                                )
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                "MIME type: ${preview.mimeType}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "Direct URL download",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
                 DownlyConcentricButton(
                     onClick = vm::startBestDownload,
                     modifier = Modifier.fillMaxWidth(),
@@ -996,56 +1070,25 @@ fun DownloadScreen(
 
 
 @Composable
-private fun AdvancedDownloadSettings(
+private fun AdvancedDownloadSettingsSheetContent(
     mode: MediaMode,
     settings: com.sipun.downly.data.DownloadSettings,
     onSettingsChange: (com.sipun.downly.data.DownloadSettings) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val showVideo = mode == MediaMode.VIDEO
     val showAudio = mode == MediaMode.AUDIO
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(20.dp),
+        color = rememberGlassInnerContainerColor(),
+        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "Advanced options",
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (expanded) {
-                    TextButton(
-                        onClick = { onSettingsChange(com.sipun.downly.data.DownloadSettings()) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text("Reset")
-                    }
-                }
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse advanced options" else "Expand advanced options"
-                    )
-                }
-            }
-            if (expanded && showVideo) {
-                Text(
-                    "Video",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (showVideo) {
                 SettingRow(
                     "Container",
                     settings.videoFormat,
@@ -1092,12 +1135,7 @@ private fun AdvancedDownloadSettings(
                     )
                 }
             }
-            if (expanded && showAudio) {
-                Text(
-                    "Audio",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+            if (showAudio) {
                 SettingRow(
                     "Format",
                     settings.audioFormat,
@@ -1167,17 +1205,69 @@ private fun SettingRow(
             color = MaterialTheme.colorScheme.onSurface
         )
         Box {
-            TextButton(
+            Surface(
                 onClick = { menuExpanded = true },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
             ) {
-                Text(value, style = MaterialTheme.typography.labelLarge)
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        Icons.Rounded.ArrowDropDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp
+            ) {
                 options.forEach { option ->
+                    val selected = option == value
                     DropdownMenuItem(
-                        text = { Text(option) },
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                else Color.Transparent
+                            ),
+                        text = {
+                            Text(
+                                option,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         onClick = { onSelect(option); menuExpanded = false }
                     )
                 }
@@ -1198,6 +1288,22 @@ private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (
         DownlySwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
+private val NON_ERROR_HOME_MESSAGES = setOf(
+    "Downloader ready",
+    "Starting downloader…",
+    "Direct file link ready",
+    "Media details ready",
+    "Added to download queue",
+    "Download cancelled",
+    "Download and file removed",
+    "Download removed from list",
+    "This file is already downloaded. Choose whether to replace it.",
+    "Replacing existing file…",
+    "Existing file replaced",
+    "Kept the existing download",
+    "This link is already active."
+)
 
 @Composable
 private fun CategoryCard(

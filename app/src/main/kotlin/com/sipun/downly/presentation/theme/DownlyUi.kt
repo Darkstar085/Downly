@@ -65,27 +65,33 @@ fun DownlyConcentricButton(
     height: Dp = 48.dp,
     primaryFill: Boolean = false,
     neutral: Boolean = false,
+    destructive: Boolean = false,
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val danger = Color(0xFFEF4444)
     val outerColor = when {
+        destructive -> danger.copy(alpha = 0.16f)
         neutral -> onSurface.copy(alpha = 0.05f)
         primaryFill -> primary.copy(alpha = 0.16f)
         else -> primary.copy(alpha = 0.08f)
     }
     val outerBorderColor = when {
+        destructive -> danger.copy(alpha = 0.36f)
         neutral -> onSurface.copy(alpha = 0.14f)
         primaryFill -> primary.copy(alpha = 0.34f)
         else -> primary.copy(alpha = 0.24f)
     }
     val innerColor = when {
+        destructive -> danger
         neutral -> onSurface.copy(alpha = 0.06f)
         primaryFill -> primary
         else -> primary.copy(alpha = 0.16f)
     }
     val contentColor = when {
+        destructive -> Color.White
         neutral -> onSurface
         primaryFill -> MaterialTheme.colorScheme.onPrimary
         else -> primary

@@ -20,7 +20,8 @@ data class DownloadRecord(
     val timestamp: Long = System.currentTimeMillis(),
     val mode: MediaMode = MediaMode.VIDEO,
     val quality: String = "Best",
-    val totalBytes: Long? = null
+    val totalBytes: Long? = null,
+    val thumbnailUrl: String? = null
 )
 
 data class QualityOption(

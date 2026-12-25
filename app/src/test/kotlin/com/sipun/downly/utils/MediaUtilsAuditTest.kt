@@ -57,6 +57,15 @@ class MediaUtilsAuditTest {
     }
 
     @Test
+    fun monotonicProgressNeverDropsBackwardsOrOnNegativeValues() {
+        assertEquals(0.4f, monotonicProgressFraction(0.4f, -1f), 0.0001f)
+        assertEquals(0.4f, monotonicProgressFraction(0.4f, 0f), 0.0001f)
+        assertEquals(0.4f, monotonicProgressFraction(0.4f, 12.5f), 0.0001f)
+        assertEquals(0.55f, monotonicProgressFraction(0.4f, 55f), 0.0001f)
+        assertEquals(1f, monotonicProgressFraction(0.95f, 120f), 0.0001f)
+    }
+
+    @Test
     fun sanitizeFileNameRemovesPathTraversalAndSeparators() {
         assertEquals("evil.apk", sanitizeFileName("../../evil.apk"))
         assertEquals("file.mp4", sanitizeFileName("folder\\sub\\file.mp4"))

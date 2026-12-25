@@ -143,10 +143,15 @@ class DownlyViewModel : ViewModel() {
                             _state.value.history.firstOrNull { it.id.hashCode() == notificationId }?.id
                                 ?: return@addProgressListener
                         setRecord(id) {
+                            val nextProgress = com.sipun.downly.utils.monotonicProgressFraction(
+                                progress,
+                                percent.toFloat()
+                            )
+                            val nextDetail = if (percent >= 0 || !detail.contains("Downloading…")) detail else this.detail
                             copy(
                                 status = DownloadStatus.DOWNLOADING,
-                                progress = (percent / 100f).coerceIn(0f, 1f),
-                                detail = detail
+                                progress = nextProgress,
+                                detail = nextDetail
                             )
                         }
                     }
@@ -557,7 +562,8 @@ class DownlyViewModel : ViewModel() {
             status = DownloadStatus.QUEUED,
             mode = current.mode,
             quality = selectedQuality,
-            totalBytes = knownTotalBytes?.takeIf { it > 0L }
+            totalBytes = knownTotalBytes?.takeIf { it > 0L },
+            thumbnailUrl = current.preview?.thumbnailUrl
         )
         queueDownloadRecord(record)
         scheduleDownload(record, current.mode, selectedQuality)
@@ -793,24 +799,30 @@ class DownlyViewModel : ViewModel() {
             )
             var optionalSettingsSkipped = false
             fun executeRequest(request: YoutubeDLRequest) {
+                var maxFraction = 0f
+                var lastUiUpdateAt = 0L
                 YoutubeDL.execute(request, record.id) { percent, eta, line ->
                     if (cancelledIds.contains(record.id)) return@execute
-                    val fraction = (percent / 100f).coerceIn(0f, 1f)
+                    maxFraction = com.sipun.downly.utils.monotonicProgressFraction(maxFraction, percent)
+                    val now = System.currentTimeMillis()
+                    if (percent in 0f..99.9f && now - lastUiUpdateAt < 250L) return@execute
+                    lastUiUpdateAt = now
                     val cleanedLine = com.sipun.downly.utils.cleanYtDlpLine(line)
                     val detailText = cleanedLine.take(150)
                         .ifBlank { if (eta > 0) "About ${eta}s left" else "Downloading…" }
+                    val displayPercent = (maxFraction * 100f).toInt().coerceIn(0, 100)
                     DownloadNotificationHelper.showProgress(
                         context,
                         notifId,
                         record.title,
-                        percent.toInt(),
+                        displayPercent,
                         detailText,
                         record.id
                     )
                     setRecord(record.id) {
                         copy(
                             status = DownloadStatus.DOWNLOADING,
-                            progress = fraction,
+                            progress = maxFraction,
                             detail = detailText
                         )
                     }
@@ -1124,18 +1136,7 @@ class DownlyViewModel : ViewModel() {
                     )
                     if (source.exists()) source.delete()
 
-                    val existingRecord = _state.value.history.firstOrNull { it.id == prompt.recordId }
-                    val replacement = DownloadRecord(
-                        id = prompt.recordId,
-                        url = existingRecord?.url.orEmpty(),
-                        title = prompt.fileName,
-                        status = DownloadStatus.COMPLETE,
-                        progress = 1f,
-                        detail = "Download complete · replaced existing file",
-                        filePath = publicPath,
-                        mode = prompt.mode,
-                        quality = existingRecord?.quality ?: "Best"
-                    )
+                    val replacement = buildReplacementRecord(_state.value.history, prompt, publicPath)
 
                     mutate {
                         copy(

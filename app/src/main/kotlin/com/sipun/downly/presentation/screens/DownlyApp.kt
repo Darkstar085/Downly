@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,6 +92,8 @@ import com.sipun.downly.presentation.theme.LocalGlassBackdrop
 import com.sipun.downly.presentation.theme.LocalGlassOverlayHost
 import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.downlyGlassContainer
+import com.sipun.downly.presentation.theme.FilePlaceholderThumb
+import com.sipun.downly.presentation.theme.resolveFileVisual
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
 import com.sipun.downly.ui.update.UpdateContent
 import io.github.itshedimisawi.vitro.rememberGlassBackdrop
@@ -172,7 +175,13 @@ private fun loadExistingVideoThumbnail(context: Context, uriString: String): Bit
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, uri)
-        retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        val frameTimeUs = when {
+            durationMs > 8_000L -> (durationMs / 4L) * 1_000L
+            durationMs > 3_000L -> 3_000_000L
+            else -> 1_000_000L
+        }
+        retriever.getFrameAtTime(frameTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
     } catch (_: Exception) {
         null
     } finally {
@@ -441,12 +450,17 @@ fun DownlyApp(
             }
             val isAudio = prompt.mode == MediaMode.AUDIO
             val duration = formatMediaDuration(details.durationMillis)
+            val existingThumbUrl = remember(state.history, prompt.recordId, prompt.existingPath) {
+                state.history.firstOrNull { it.id == prompt.recordId }?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                    ?: state.history.firstOrNull { it.filePath == prompt.existingPath }?.thumbnailUrl?.takeIf { it.isNotBlank() }
+            }
             val videoThumbnail by produceState<Bitmap?>(
                 initialValue = null,
                 prompt.existingUri,
-                isAudio
+                isAudio,
+                existingThumbUrl
             ) {
-                value = if (isAudio) null else withContext(Dispatchers.IO) {
+                value = if (isAudio || existingThumbUrl != null) null else withContext(Dispatchers.IO) {
                     loadExistingVideoThumbnail(context, prompt.existingUri)
                 }
             }
@@ -508,44 +522,39 @@ fun DownlyApp(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isAudio) {
-                                        Box(
-                                            Modifier
-                                                .size(80.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(Color(0xFFEEDFFF)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.MusicNote,
-                                                contentDescription = stringResource(R.string.audio_file),
-                                                tint = colorResource(R.color.downly_audio_accent),
-                                                modifier = Modifier.size(34.dp)
+                                    val existingVisual = remember(prompt.fileName, details.mimeType, prompt.mode) {
+                                        resolveFileVisual(prompt.fileName, details.mimeType, prompt.mode)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(
+                                                width = if (isAudio) 80.dp else 104.dp,
+                                                height = 80.dp
                                             )
-                                        }
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(width = 104.dp, height = 80.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceContainer),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (videoThumbnail != null) {
-                                                AsyncImage(
-                                                    model = videoThumbnail,
-                                                    contentDescription = stringResource(R.string.existing_video_thumbnail),
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    contentScale = ContentScale.Crop
-                                                )
-                                            } else {
-                                                Icon(
-                                                    Icons.Rounded.VideoFile,
-                                                    contentDescription = stringResource(R.string.video_file),
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(38.dp)
-                                                )
-                                            }
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!existingThumbUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = existingThumbUrl,
+                                                contentDescription = stringResource(R.string.existing_video_thumbnail),
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else if (!isAudio && videoThumbnail != null) {
+                                            AsyncImage(
+                                                model = videoThumbnail,
+                                                contentDescription = stringResource(R.string.existing_video_thumbnail),
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            FilePlaceholderThumb(
+                                                visual = existingVisual,
+                                                modifier = Modifier.fillMaxSize(),
+                                                cornerRadius = 14.dp,
+                                                iconSize = 28.dp
+                                            )
                                         }
                                     }
                                     Spacer(Modifier.width(12.dp))

@@ -338,6 +338,11 @@ fun recommendQuality(options: List<QualityOption>, connectionType: String): Stri
     return options.maxByOrNull { it.height }?.quality ?: defaultQualityFor(connectionType)
 }
 
+internal fun monotonicProgressFraction(currentFraction: Float, reportedPercent: Float): Float {
+    if (!reportedPercent.isFinite() || reportedPercent < 0f) return currentFraction.coerceIn(0f, 1f)
+    return maxOf(currentFraction, (reportedPercent / 100f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+}
+
 fun downloadTotalSize(detail: String): String? {
     val match = Regex(
         """\bof\s+~?\s*(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\b""",

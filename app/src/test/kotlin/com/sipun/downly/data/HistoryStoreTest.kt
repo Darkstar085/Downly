@@ -19,7 +19,8 @@ class HistoryStoreTest {
                 timestamp = 1700000000000L,
                 mode = MediaMode.VIDEO,
                 quality = "1080p",
-                totalBytes = 1_500_000_000L
+                totalBytes = 1_500_000_000L,
+                thumbnailUrl = "https://img.example.com/thumb.jpg"
             ),
             DownloadRecord(
                 id = "r2",
