@@ -18,7 +18,8 @@ class HistoryStoreTest {
                 filePath = null,
                 timestamp = 1700000000000L,
                 mode = MediaMode.VIDEO,
-                quality = "1080p"
+                quality = "1080p",
+                totalBytes = 1_500_000_000L
             ),
             DownloadRecord(
                 id = "r2",

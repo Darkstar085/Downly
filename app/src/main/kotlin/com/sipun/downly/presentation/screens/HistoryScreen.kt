@@ -352,7 +352,12 @@ fun DownloadCard(
         }
     }
 
-    val details by produceState(initialValue = MediaCardDetails(), key1 = record.filePath) {
+    val details by produceState(
+        initialValue = MediaCardDetails(),
+        key1 = record.filePath,
+        key2 = record.status,
+        key3 = record.totalBytes
+    ) {
         value =
             withContext(Dispatchers.IO) { resolveMediaDetails(context, record.filePath, record) }
     }
@@ -428,10 +433,14 @@ fun DownloadCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text(details.size.takeIf { it != "—" } ?: downloadTotalSize(record.detail)
-                        ?: "—",
+                        Text(
+                            details.size.takeIf { it != "—" }
+                                ?: record.totalBytes?.takeIf { it > 0L }?.let { com.sipun.downly.utils.formatBytes(it) }
+                                ?: downloadTotalSize(record.detail)
+                                ?: "—",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall)
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -529,20 +538,34 @@ fun DownloadCard(
                     }
                 }
             } else if (record.status == DownloadStatus.QUEUED || record.status == DownloadStatus.DOWNLOADING) {
-                LinearProgressIndicator(
-                    progress = { record.progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                val progressModifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                if (record.status == DownloadStatus.QUEUED || record.progress <= 0f) {
+                    LinearProgressIndicator(
+                        modifier = progressModifier,
+                        color = MaterialTheme.colorScheme.primary,
+                        gapSize = 0.dp
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { record.progress.coerceIn(0f, 1f) },
+                        modifier = progressModifier,
+                        color = MaterialTheme.colorScheme.primary,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
                 val cleanedDetail = record.detail
                     .replace("KiB", "KB")
                     .replace("MiB", "MB")
                     .replace("GiB", "GB")
                     .replace("TiB", "TB")
-                val progressText = if (cleanedDetail.contains("%")) {
-                    cleanedDetail
-                } else {
-                    "${(record.progress * 100).toInt()}% · $cleanedDetail"
+                val progressText = when {
+                    cleanedDetail.startsWith("[") && !cleanedDetail.contains("%") -> "Preparing download…"
+                    cleanedDetail.contains("%") -> cleanedDetail
+                    else -> "${(record.progress * 100).toInt()}% · $cleanedDetail"
                 }
                 Text(progressText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
@@ -571,6 +594,18 @@ fun DownloadCard(
                     }
                 }
             } else {
+                if (record.status == DownloadStatus.PAUSED && record.progress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { record.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
                 if (record.status != DownloadStatus.COMPLETE || showCompletedMessage) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -777,8 +812,10 @@ private fun resolveMediaDetails(
                         if (mediaSize > 0) size = com.sipun.downly.utils.formatBytes(mediaSize)
                         val mediaMime =
                             cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE))
-                        if (!mediaMime.isNullOrBlank()) mime =
-                            mediaMime.substringAfter('/').uppercase(Locale.ROOT)
+                        if (!mediaMime.isNullOrBlank()) {
+                            val subtype = mediaMime.substringAfter('/').uppercase(Locale.ROOT)
+                            if (subtype != "OCTET-STREAM" && subtype.isNotBlank()) mime = subtype
+                        }
                     }
                 }
         } catch (_: Exception) {
@@ -786,8 +823,10 @@ private fun resolveMediaDetails(
     }
 
     if (size == "—") {
+        val knownBytes = record.totalBytes?.takeIf { it > 0L }?.let { com.sipun.downly.utils.formatBytes(it) }
         val extracted = downloadTotalSize(record.detail)
-        if (!extracted.isNullOrBlank()) size = extracted
+        if (!knownBytes.isNullOrBlank()) size = knownBytes
+        else if (!extracted.isNullOrBlank()) size = extracted
     }
 
     if (targetFile != null && targetFile.exists()) {

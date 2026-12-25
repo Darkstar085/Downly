@@ -47,6 +47,20 @@ import java.util.concurrent.Executors
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
+private fun com.sipun.downly.utils.DirectFileProbe.toPreview(url: String) = MediaPreview(
+    title = fileName,
+    url = url,
+    isDirectFile = true,
+    mimeType = mimeType,
+    fileSize = fileSize,
+    fileExtension = extension,
+    directFileName = fileName,
+    fileCategory = category,
+    sourceHost = sourceHost,
+    resumable = resumable,
+    lastModified = lastModified
+)
+
 private object RuntimeLibraryDirectoryConfiguration {
     private var ffmpegDirectory: String? = null
     private var aria2cDirectory: String? = null
@@ -407,16 +421,7 @@ class DownlyViewModel : ViewModel() {
             try {
                 val directProbe = com.sipun.downly.utils.probeDirectFile(url)
                 if (directProbe != null) {
-                    val preview = MediaPreview(
-                        title = directProbe.fileName,
-                        url = url,
-                        isDirectFile = true,
-                        mimeType = directProbe.mimeType,
-                        fileSize = directProbe.fileSize,
-                        fileExtension = directProbe.extension,
-                        directFileName = directProbe.fileName,
-                        fileCategory = directProbe.category
-                    )
+                    val preview = directProbe.toPreview(url)
                     mutate {
                         copy(
                             busy = false,
@@ -466,16 +471,7 @@ class DownlyViewModel : ViewModel() {
             } catch (error: Exception) {
                 val fallbackProbe = com.sipun.downly.utils.probeDirectFile(url)
                 if (fallbackProbe != null) {
-                    val preview = MediaPreview(
-                        title = fallbackProbe.fileName,
-                        url = url,
-                        isDirectFile = true,
-                        mimeType = fallbackProbe.mimeType,
-                        fileSize = fallbackProbe.fileSize,
-                        fileExtension = fallbackProbe.extension,
-                        directFileName = fallbackProbe.fileName,
-                        fileCategory = fallbackProbe.category
-                    )
+                    val preview = fallbackProbe.toPreview(url)
                     mutate {
                         copy(
                             busy = false,
@@ -542,12 +538,26 @@ class DownlyViewModel : ViewModel() {
         }
         val selectedQuality = qualityOverride
             ?: if (current.mode == MediaMode.VIDEO && current.quality == "Smart") current.recommendedQuality else current.quality
+        val knownTotalBytes = when {
+            current.preview?.isDirectFile == true -> current.preview.fileSize
+            current.mode == MediaMode.AUDIO -> {
+                val audioId = selectedQuality.removePrefix("audio:")
+                current.preview?.audioOptions?.firstOrNull { it.formatId == audioId }?.estimatedBytes
+            }
+            current.mode == MediaMode.VIDEO -> {
+                val maxHeight = Regex("""height\s*<=\s*(\d+)""").find(selectedQuality)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: selectedQuality.removeSuffix("p").toIntOrNull()
+                current.preview?.qualityOptions?.firstOrNull { it.height == maxHeight }?.estimatedBytes
+            }
+            else -> null
+        }
         val record = DownloadRecord(
             url = url,
             title = selectedTitle,
             status = DownloadStatus.QUEUED,
             mode = current.mode,
-            quality = selectedQuality
+            quality = selectedQuality,
+            totalBytes = knownTotalBytes?.takeIf { it > 0L }
         )
         queueDownloadRecord(record)
         scheduleDownload(record, current.mode, selectedQuality)

@@ -277,6 +277,19 @@ fun DownloadScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    } else if (
+                        state.preview == null &&
+                        state.message.isNotBlank() &&
+                        state.message != "Downloader ready" &&
+                        state.message != "Starting downloader…"
+                    ) {
+                        Text(
+                            state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -691,73 +704,122 @@ fun DownloadScreen(
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer),
-                            contentAlignment = Alignment.Center
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.InsertDriveFile,
-                                contentDescription = null,
-                                tint = accentGreen,
-                                modifier = Modifier.size(32.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                    contentDescription = null,
+                                    tint = accentGreen,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    state.customFileName.ifBlank { preview.directFileName },
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = accentGreen.copy(alpha = 0.2f)
+                                    ) {
+                                        Text(
+                                            preview.fileCategory,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentGreen,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 3.dp
+                                            )
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer
+                                    ) {
+                                        Text(
+                                            preview.fileSize?.let { formatBytes(it) } ?: "Unknown size",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 3.dp
+                                            )
+                                        )
+                                    }
+                                    if (preview.resumable == true) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = accentGreen.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                "Resumable",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = accentGreen,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp,
+                                                    vertical = 3.dp
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                state.customFileName.ifBlank { preview.directFileName },
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        val infoRows = buildList {
+                            add("Type" to preview.mimeType.ifBlank { "application/octet-stream" })
+                            if (preview.sourceHost.isNotBlank()) add("Source" to preview.sourceHost)
+                            when (preview.resumable) {
+                                true -> add("Resume" to "Supported")
+                                false -> add("Resume" to "Not supported")
+                                null -> {}
+                            }
+                            if (preview.lastModified.isNotBlank()) add("Updated" to preview.lastModified)
+                        }
+                        if (infoRows.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                             )
-                            Text(
-                                "Direct file • ${preview.mimeType.ifBlank { "application/octet-stream" }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = accentGreen.copy(alpha = 0.2f)
-                                ) {
-                                    Text(
-                                        preview.fileCategory,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentGreen,
-                                        modifier = Modifier.padding(
-                                            horizontal = 8.dp,
-                                            vertical = 3.dp
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                infoRows.forEach { (label, value) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer
-                                ) {
-                                    Text(
-                                        preview.fileSize?.let { formatBytes(it) } ?: "Unknown size",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(
-                                            horizontal = 8.dp,
-                                            vertical = 3.dp
+                                        Text(
+                                            value,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }

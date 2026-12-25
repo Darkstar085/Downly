@@ -67,7 +67,7 @@ class MediaOptionNormalizationTest {
     @Test
     fun activeDownloadTotalSizeIsShownFromYtDlpProgressDetail() {
         assertEquals(
-            "2.57 GiB",
+            "2.57 GB",
             downloadTotalSize("[download] 4.9% of 2.57GiB at 7.13MiB/s ETA 05:51")
         )
         assertEquals("1.2 GB", downloadTotalSize("[download] 10% of 1.2 GB at 5MiB/s ETA 01:00"))

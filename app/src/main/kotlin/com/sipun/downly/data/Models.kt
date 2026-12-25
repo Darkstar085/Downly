@@ -19,7 +19,8 @@ data class DownloadRecord(
     val filePath: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val mode: MediaMode = MediaMode.VIDEO,
-    val quality: String = "Best"
+    val quality: String = "Best",
+    val totalBytes: Long? = null
 )
 
 data class QualityOption(
@@ -57,7 +58,10 @@ data class MediaPreview(
     val fileSize: Long? = null,
     val fileExtension: String = "",
     val directFileName: String = "",
-    val fileCategory: String = "FILE"
+    val fileCategory: String = "FILE",
+    val sourceHost: String = "",
+    val resumable: Boolean? = null,
+    val lastModified: String = ""
 )
 
 @Serializable

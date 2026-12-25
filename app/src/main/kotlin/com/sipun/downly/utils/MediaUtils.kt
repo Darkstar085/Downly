@@ -340,12 +340,18 @@ fun recommendQuality(options: List<QualityOption>, connectionType: String): Stri
 
 fun downloadTotalSize(detail: String): String? {
     val match = Regex(
-        """\bof\s+(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\b""",
+        """\bof\s+~?\s*(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)\b""",
         RegexOption.IGNORE_CASE
     )
         .find(detail) ?: return null
     val amount = match.groupValues[1]
-    val unit = match.groupValues[2]
+    val unit = when (match.groupValues[2].lowercase(Locale.ROOT)) {
+        "kib" -> "KB"
+        "mib" -> "MB"
+        "gib" -> "GB"
+        "tib" -> "TB"
+        else -> match.groupValues[2].uppercase(Locale.ROOT)
+    }
     return "$amount $unit"
 }
 
@@ -487,7 +493,10 @@ data class DirectFileProbe(
     val extension: String,
     val category: String,
     val folderPath: String,
-    val relativeDir: String
+    val relativeDir: String,
+    val sourceHost: String = "",
+    val resumable: Boolean? = null,
+    val lastModified: String = ""
 )
 
 data class FileCategoryInfo(
@@ -589,7 +598,7 @@ fun resolveFileCategory(ext: String, mime: String, mode: MediaMode): FileCategor
             "Download/Downly/Programs/",
             cleanExt.uppercase(Locale.ROOT).ifBlank { "APP" })
     }
-    if (cleanExt in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz") ||
+    if (cleanExt in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "iso", "xz", "cbr", "cbz", "cb7") ||
         cleanMime.contains("zip") || cleanMime.contains("compressed") || cleanMime.contains("archive")
     ) {
         return FileCategoryInfo(
@@ -613,9 +622,35 @@ fun resolveFileCategory(ext: String, mime: String, mode: MediaMode): FileCategor
         cleanExt.uppercase(Locale.ROOT).ifBlank { "FILE" })
 }
 
+internal fun parseContentDispositionFileName(disposition: String): String? {
+    val utf8Match = Regex("""filename\*\s*=\s*UTF-8''([^;]+)""", RegexOption.IGNORE_CASE)
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()
+    if (!utf8Match.isNullOrBlank()) {
+        return runCatching { java.net.URLDecoder.decode(utf8Match, "UTF-8") }.getOrNull()
+    }
+    return Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
+        .find(disposition)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+}
+
+internal fun parseContentRangeTotal(header: String?): Long? =
+    header?.substringAfterLast("/", "")?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+
+internal fun formatHttpDate(raw: String?): String {
+    val value = raw?.trim().orEmpty()
+    if (value.isBlank()) return ""
+    return runCatching {
+        val parsed = java.time.ZonedDateTime.parse(
+            value,
+            java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+        )
+        parsed.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+    }.getOrDefault(value.substringBefore(" GMT").take(24))
+}
+
 fun probeDirectFile(urlStr: String): DirectFileProbe? {
     return runCatching {
         val parsedUrl = URL(urlStr)
+        val sourceHost = parsedUrl.host.orEmpty().removePrefix("www.")
         val rawFileName =
             parsedUrl.path.substringAfterLast('/').takeIf { it.isNotBlank() } ?: "file"
         val ext = rawFileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -631,35 +666,56 @@ fun probeDirectFile(urlStr: String): DirectFileProbe? {
 
         val isExtensionMatch = ext in knownDirectExtensions
 
-        var conn: HttpURLConnection? = null
         var mimeType = ""
         var contentLength: Long? = null
         var finalFileName = rawFileName
+        var resumable: Boolean? = null
+        var lastModified = ""
 
-        try {
-            conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                connectTimeout = 3000
-                readTimeout = 3000
-                instanceFollowRedirects = true
-            }
-            val code = conn.responseCode
-            if (code in 200..399) {
-                mimeType = conn.contentType.orEmpty().substringBefore(";").trim()
-                val len = conn.contentLengthLong
-                if (len > 0) contentLength = len
-
-                val disposition = conn.getHeaderField("Content-Disposition").orEmpty()
-                if (disposition.contains("filename=", ignoreCase = true)) {
-                    val extracted = disposition.substringAfter("filename=")
-                        .replace("\"", "")
-                        .trim()
-                    if (extracted.isNotBlank()) finalFileName = sanitizeFileName(extracted, rawFileName)
+        fun probeWith(method: String): Boolean {
+            var conn: HttpURLConnection? = null
+            return try {
+                conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Downly")
+                    setRequestProperty("Accept", "*/*")
+                    if (method == "GET") setRequestProperty("Range", "bytes=0-0")
                 }
+                val code = conn.responseCode
+                if (code !in 200..399) return false
+                mimeType = conn.contentType.orEmpty().substringBefore(";").trim()
+                val rangeHeader = conn.getHeaderField("Content-Range")
+                val rangeTotal = parseContentRangeTotal(rangeHeader)
+                val len = rangeTotal ?: conn.contentLengthLong.takeIf { it > 0L }
+                if (len != null && len > 0L) contentLength = len
+                val acceptRanges = conn.getHeaderField("Accept-Ranges").orEmpty()
+                if (code == HttpURLConnection.HTTP_PARTIAL || acceptRanges.equals("bytes", true)) {
+                    resumable = true
+                } else if (acceptRanges.equals("none", true) && resumable == null) {
+                    resumable = false
+                }
+                if (lastModified.isBlank()) {
+                    lastModified = formatHttpDate(conn.getHeaderField("Last-Modified"))
+                }
+                val extracted = parseContentDispositionFileName(
+                    conn.getHeaderField("Content-Disposition").orEmpty()
+                )
+                if (!extracted.isNullOrBlank()) {
+                    finalFileName = sanitizeFileName(extracted, rawFileName)
+                }
+                true
+            } catch (_: Exception) {
+                false
+            } finally {
+                conn?.disconnect()
             }
-        } catch (_: Exception) {
-        } finally {
-            conn?.disconnect()
+        }
+
+        if (!probeWith("HEAD") || contentLength == null) {
+            probeWith("GET")
         }
 
         val effectiveExt = finalFileName.substringAfterLast('.', ext).lowercase(Locale.ROOT)
@@ -682,7 +738,10 @@ fun probeDirectFile(urlStr: String): DirectFileProbe? {
             extension = effectiveExt,
             category = catInfo.badgeLabel,
             folderPath = catInfo.folderPath,
-            relativeDir = catInfo.relativeDir
+            relativeDir = catInfo.relativeDir,
+            sourceHost = sourceHost,
+            resumable = resumable,
+            lastModified = lastModified
         )
     }.getOrNull()
 }
