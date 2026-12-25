@@ -155,10 +155,8 @@ class FfmpegProcessorTest {
             settings = DownloadSettings(videoMetadata = true)
         )
 
-        assertTrue(args.contains("-map_metadata"))
+        assertTrue(args.contains("-map_metadata:g"))
         assertTrue(args.contains("-1"))
-        assertTrue(args.contains("-map_metadata:s"))
-        assertTrue(args.contains("0:s"))
         assertTrue(args.contains("-map"))
         assertTrue(args.contains("0"))
         assertTrue(args.contains("title="))
@@ -192,5 +190,35 @@ class FfmpegProcessorTest {
         assertTrue(args.contains("title=1080p HEVC"))
         assertTrue(args.contains("title=Hindi 5.1"))
         assertTrue(args.contains("title=English"))
+    }
+
+    @Test
+    fun buildFfmpegArgsSupportsVp9SvtAv1DropSubsAndMp4Faststart() {
+        val vp9Args = buildFfmpegArgs(
+            inputPath = "/in/movie.mkv",
+            outputPath = "/out/movie.mp4",
+            thumbnailPath = null,
+            mode = MediaMode.VIDEO,
+            settings = DownloadSettings(
+                videoFormat = "MP4",
+                videoCodec = "VP9",
+                videoQuality = "Small (28)",
+                dropSubtitles = true
+            )
+        )
+        assertTrue(vp9Args.contains("libvpx-vp9"))
+        assertTrue(vp9Args.contains("28"))
+        assertTrue(vp9Args.contains("-sn"))
+        assertTrue(vp9Args.contains("+faststart"))
+
+        val av1Args = buildFfmpegArgs(
+            inputPath = "/in/movie.mkv",
+            outputPath = "/out/movie.mkv",
+            thumbnailPath = null,
+            mode = MediaMode.VIDEO,
+            settings = DownloadSettings(videoCodec = "AV1 (SVT)", videoQuality = "High (18)")
+        )
+        assertTrue(av1Args.contains("libsvtav1"))
+        assertTrue(av1Args.contains("18"))
     }
 }

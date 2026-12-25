@@ -113,7 +113,8 @@ fun requiresReencode(settings: DownloadSettings, mode: MediaMode): Boolean {
     return settings.videoCodec != "Auto" ||
         settings.videoFps != "Original" ||
         settings.videoAudioCodec != "Original" ||
-        settings.normalizeAudio
+        settings.normalizeAudio ||
+        settings.dropSubtitles
 }
 
 fun targetOutputExtension(
@@ -124,12 +125,12 @@ fun targetOutputExtension(
     val cleanInput = inputExt.lowercase(Locale.ROOT).ifBlank { if (mode == MediaMode.AUDIO) "mp3" else "mp4" }
     return if (mode == MediaMode.AUDIO) {
         when (settings.audioFormat.lowercase(Locale.ROOT)) {
-            "mp3", "m4a", "flac", "opus", "wav" -> settings.audioFormat.lowercase(Locale.ROOT)
+            "mp3", "m4a", "flac", "opus", "ogg", "wav" -> settings.audioFormat.lowercase(Locale.ROOT)
             else -> cleanInput
         }
     } else {
         when (settings.videoFormat.lowercase(Locale.ROOT)) {
-            "mp4", "mkv", "webm" -> settings.videoFormat.lowercase(Locale.ROOT)
+            "mp4", "mkv", "mov", "webm", "avi" -> settings.videoFormat.lowercase(Locale.ROOT)
             else -> cleanInput
         }
     }
@@ -178,13 +179,14 @@ fun buildFfmpegArgs(
             "m4a" -> "aac"
             "flac" -> "flac"
             "opus" -> "libopus"
+            "ogg" -> "libvorbis"
             "wav" -> "pcm_s16le"
             else -> null
         }
         if (audioCodec != null) {
             args += listOf("-c:a", audioCodec)
             val bitrateNum = settings.audioBitrate.removeSuffix(" kbps").toIntOrNull()
-            if (bitrateNum != null && outputExt in setOf("mp3", "m4a", "opus")) {
+            if (bitrateNum != null && outputExt in setOf("mp3", "m4a", "opus", "ogg")) {
                 args += listOf("-b:a", "${bitrateNum}k")
             }
         } else if (settings.normalizeAudio) {
@@ -213,14 +215,23 @@ fun buildFfmpegArgs(
         val vCodec = when (settings.videoCodec) {
             "H.264" -> "libx264"
             "H.265" -> "libx265"
-            "AV1" -> "libaom-av1"
+            "VP9" -> "libvpx-vp9"
+            "AV1", "AV1 (SVT)" -> "libsvtav1"
             else -> null
         }
         val fpsNum = settings.videoFps.removeSuffix(" fps").toIntOrNull()
         if (vCodec != null || fpsNum != null) {
-            args += listOf("-c:v:0", vCodec ?: "libx264")
-            if (vCodec != "libaom-av1") {
-                args += listOf("-preset", "fast", "-crf", "23")
+            val encoder = vCodec ?: "libx264"
+            args += listOf("-c:v:0", encoder)
+            val crf = when (settings.videoQuality) {
+                "High (18)" -> "18"
+                "Small (28)" -> "28"
+                else -> "23"
+            }
+            when (encoder) {
+                "libvpx-vp9" -> args += listOf("-crf", crf, "-b:v", "0")
+                "libsvtav1" -> args += listOf("-crf", crf)
+                else -> args += listOf("-preset", settings.videoPreset.lowercase(Locale.ROOT), "-crf", crf)
             }
             if (fpsNum != null) {
                 args += listOf("-r", fpsNum.toString())
@@ -234,6 +245,8 @@ fun buildFfmpegArgs(
         val aCodec = when {
             settings.videoAudioCodec == "AAC" -> "aac"
             settings.videoAudioCodec == "Opus" -> "libopus"
+            settings.videoAudioCodec == "MP3" -> "libmp3lame"
+            settings.videoAudioCodec == "FLAC" -> "flac"
             settings.normalizeAudio -> "aac"
             else -> null
         }
@@ -242,8 +255,13 @@ fun buildFfmpegArgs(
         } else {
             args += listOf("-c:a", "copy")
         }
-        if (outputExt == "mkv") {
+        if (settings.dropSubtitles) {
+            args += listOf("-sn")
+        } else if (outputExt == "mkv") {
             args += listOf("-c:s", "copy")
+        }
+        if (outputExt in setOf("mp4", "mov", "m4v")) {
+            args += listOf("-movflags", "+faststart")
         }
         if (settings.normalizeAudio) {
             args += listOf("-af", "loudnorm")
@@ -269,7 +287,7 @@ fun buildFfmpegArgs(
             if (meta.comment.isNotBlank()) args += listOf("-metadata", "comment=${meta.comment.trim()}")
         }
     } else if (settings.videoMetadata) {
-        args += listOf("-map_metadata", "-1", "-map_metadata:s", "0:s")
+        args += listOf("-map_metadata:g", "-1")
         args += listOf("-metadata", "title=${meta.title.trim()}")
         args += listOf("-metadata:s:v:0", "title=${meta.videoTitle.trim()}")
         args += listOf("-metadata:s:a", "title=${meta.audioTitle.trim()}")

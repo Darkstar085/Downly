@@ -296,11 +296,11 @@ fun MediaDefaultsScreen(
             }
 
             MediaDefaultsSectionCard("Video Defaults") {
-                MediaDefaultRow("Container", "Wrapper format only", defs.videoFormat, true, listOf("ASK", "Auto", "MP4", "MKV", "WebM")) {
+                MediaDefaultRow("Container", "Wrapper format only", defs.videoFormat, true, listOf("ASK", "Auto", "MP4", "MKV", "MOV", "WebM", "AVI")) {
                     vm.setMediaDefaults(defs.copy(videoFormat = it))
                 }
                 AlignedDivider(hairlineColor)
-                MediaDefaultRow("Video codec", "Re-encodes direct files", defs.videoCodec, false, listOf("ASK", "Auto", "H.264", "H.265", "AV1")) {
+                MediaDefaultRow("Video codec", "Re-encodes direct files", defs.videoCodec, false, listOf("ASK", "Auto", "H.264", "H.265", "VP9", "AV1 (SVT)")) {
                     vm.setMediaDefaults(defs.copy(videoCodec = it))
                 }
                 AlignedDivider(hairlineColor)
@@ -308,13 +308,13 @@ fun MediaDefaultsScreen(
                     vm.setMediaDefaults(defs.copy(videoFps = it))
                 }
                 AlignedDivider(hairlineColor)
-                MediaDefaultRow("Video audio codec", "Transcodes audio stream", defs.videoAudioCodec, false, listOf("ASK", "Original", "AAC", "Opus")) {
+                MediaDefaultRow("Video audio codec", "Transcodes audio stream", defs.videoAudioCodec, false, listOf("ASK", "Original", "AAC", "Opus", "MP3", "FLAC")) {
                     vm.setMediaDefaults(defs.copy(videoAudioCodec = it))
                 }
             }
 
             MediaDefaultsSectionCard("Audio Defaults") {
-                MediaDefaultRow("Audio format", "Output container or codec", defs.audioFormat, false, listOf("ASK", "MP3", "M4A", "FLAC", "Opus", "WAV")) {
+                MediaDefaultRow("Audio format", "Output container or codec", defs.audioFormat, false, listOf("ASK", "MP3", "M4A", "AAC", "FLAC", "OGG", "Opus", "WAV")) {
                     vm.setMediaDefaults(defs.copy(audioFormat = it))
                 }
                 AlignedDivider(hairlineColor)

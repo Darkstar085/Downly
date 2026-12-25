@@ -1252,7 +1252,7 @@ private fun AdvancedDownloadSettingsSheetContent(
                     SettingRow(
                         "Container",
                         settings.videoFormat,
-                        listOf("Auto", "MP4", "MKV", "WebM"),
+                        listOf("Auto", "MP4", "MKV", "MOV", "WebM", "AVI"),
                         speedTag = if (isDirectFile) "Fast" else null
                     ) { onSettingsChange(settings.copy(videoFormat = it)) }
                 }
@@ -1260,7 +1260,7 @@ private fun AdvancedDownloadSettingsSheetContent(
                     SettingRow(
                         "Video codec",
                         settings.videoCodec,
-                        listOf("Auto", "H.264", "H.265", "AV1"),
+                        listOf("Auto", "H.264", "H.265", "VP9", "AV1 (SVT)"),
                         speedTag = if (isDirectFile) "Re-encode" else null
                     ) { onSettingsChange(settings.copy(videoCodec = it)) }
                 }
@@ -1272,15 +1272,31 @@ private fun AdvancedDownloadSettingsSheetContent(
                         speedTag = if (isDirectFile) "Re-encode" else null
                     ) { onSettingsChange(settings.copy(videoFps = it)) }
                 }
+                if (isDirectFile && (settings.videoCodec != "Auto" || defaults.videoCodec != "ASK" || settings.videoFps != "Original")) {
+                    SettingRow(
+                        "Quality (CRF)",
+                        settings.videoQuality,
+                        listOf("High (18)", "Balanced (23)", "Small (28)")
+                    ) { onSettingsChange(settings.copy(videoQuality = it)) }
+                    SettingRow(
+                        "Encoding preset",
+                        settings.videoPreset,
+                        listOf("Ultrafast", "Fast", "Medium", "Slow")
+                    ) { onSettingsChange(settings.copy(videoPreset = it)) }
+                }
                 if (defaults.videoAudioCodec == "ASK") {
                     SettingRow(
                         "Audio codec",
                         settings.videoAudioCodec,
-                        listOf("Original", "AAC", "Opus"),
+                        listOf("Original", "AAC", "Opus", "MP3", "FLAC"),
                         speedTag = if (isDirectFile) "Re-encode" else null
                     ) { onSettingsChange(settings.copy(videoAudioCodec = it)) }
                 }
-                if (!isDirectFile) {
+                if (isDirectFile) {
+                    SettingToggleRow("Remove subtitles", settings.dropSubtitles) {
+                        onSettingsChange(settings.copy(dropSubtitles = it))
+                    }
+                } else {
                     SettingToggleRow("Subtitles", settings.subtitles) {
                         onSettingsChange(settings.copy(subtitles = it))
                     }
@@ -1301,7 +1317,7 @@ private fun AdvancedDownloadSettingsSheetContent(
                     SettingRow(
                         "Format",
                         settings.audioFormat,
-                        listOf("MP3", "M4A", "AAC", "FLAC", "WAV", "Opus"),
+                        listOf("MP3", "M4A", "AAC", "FLAC", "OGG", "WAV", "Opus"),
                         speedTag = if (isDirectFile) "Re-encode" else null
                     ) { onSettingsChange(settings.copy(audioFormat = it)) }
                 }

@@ -239,6 +239,9 @@ class DownlyViewModel : ViewModel() {
             ?.putString("video_codec", value.videoCodec)
             ?.putString("video_fps", value.videoFps)
             ?.putString("video_audio_codec", value.videoAudioCodec)
+            ?.putString("video_quality", value.videoQuality)
+            ?.putString("video_preset", value.videoPreset)
+            ?.putBoolean("video_drop_subtitles", value.dropSubtitles)
             ?.putBoolean("video_subtitles", value.subtitles)
             ?.putBoolean("video_thumbnail", value.videoThumbnail)
             ?.putBoolean("video_metadata", value.videoMetadata)
@@ -269,6 +272,9 @@ class DownlyViewModel : ViewModel() {
         videoCodec = p.getString("video_codec", "Auto") ?: "Auto",
         videoFps = p.getString("video_fps", "Original") ?: "Original",
         videoAudioCodec = p.getString("video_audio_codec", "Original") ?: "Original",
+        videoQuality = p.getString("video_quality", "Balanced (23)") ?: "Balanced (23)",
+        videoPreset = p.getString("video_preset", "Fast") ?: "Fast",
+        dropSubtitles = p.getBoolean("video_drop_subtitles", false),
         subtitles = p.getBoolean("video_subtitles", false),
         videoThumbnail = p.getBoolean("video_thumbnail", true),
         videoMetadata = p.getBoolean("video_metadata", true),
