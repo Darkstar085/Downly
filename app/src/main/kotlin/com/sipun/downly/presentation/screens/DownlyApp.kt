@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -243,7 +244,7 @@ fun DownlyApp(
         if (state.duplicatePrompt != null) showBatteryPrompt = false
     }
     BackHandler(enabled = state.tab != 0) {
-        vm.setTab(if (state.tab >= 3) 2 else 0)
+        vm.setTab(if (state.tab in 3..6) 2 else 0)
     }
 
     val darkTheme = when (state.themeMode) {
@@ -283,7 +284,7 @@ fun DownlyApp(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     topBar = {
-                        TopAppBar(
+                        if (state.tab != 7) TopAppBar(
                             navigationIcon = {
                                 if (state.tab != 0) {
                                     DownlyGlassIconButton(
@@ -341,6 +342,12 @@ fun DownlyApp(
                                 ) {
                                     if (state.tab == 0) {
                                         val activeCount = activeDownloadCount(state.history)
+                                        DownlyGlassIconButton(onClick = { vm.setTab(7) }) {
+                                            Icon(
+                                                Icons.Rounded.Language,
+                                                contentDescription = "Browser"
+                                            )
+                                        }
                                         Box {
                                             DownlyGlassIconButton(onClick = { vm.setTab(1) }) {
                                                 Icon(
@@ -429,6 +436,13 @@ fun DownlyApp(
                                     state = state,
                                     vm = vm,
                                     modifier = Modifier.padding(padding)
+                                )
+                                7 -> BrowserScreen(
+                                    liquidGlass = state.liquidGlass,
+                                    onBackToHome = { vm.setTab(0) },
+                                    onFetchInHome = { vm.openUrlInHome(it) },
+                                    onQueueMedia = { vm.queueMediaFromBrowser(it) },
+                                    modifier = Modifier.fillMaxSize()
                                 )
                                 else -> PermissionsScreen(
                                     modifier = Modifier.padding(padding)

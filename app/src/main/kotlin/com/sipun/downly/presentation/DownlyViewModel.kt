@@ -269,6 +269,56 @@ class DownlyViewModel : ViewModel() {
 
     fun setQuality(value: String) = mutate { copy(quality = value) }
     fun setTab(value: Int) = mutate { copy(tab = value) }
+    fun openUrlInHome(url: String) {
+        mainHandler.post {
+            _state.value = _state.value.copy(url = url, preview = null, tab = 0, message = "")
+            fetchInfo()
+        }
+    }
+    fun queueMediaFromBrowser(items: List<com.sipun.downly.browser.DetectedMedia>) {
+        if (items.isEmpty()) return
+        val context = appContext ?: return
+        var added = 0
+        var nextHistory = _state.value.history
+        val queuedRecords = mutableListOf<DownloadRecord>()
+        items.forEach { item ->
+            val url = normalizeUrl(item.url)
+            if (!isValidUrl(url)) return@forEach
+            if (nextHistory.any {
+                    it.url == url && it.status in setOf(DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING)
+                }
+            ) return@forEach
+            val mode = when (item.kind) {
+                "Video", "Stream" -> MediaMode.VIDEO
+                "Audio" -> MediaMode.AUDIO
+                else -> MediaMode.FILE
+            }
+            val record = DownloadRecord(
+                url = url,
+                title = item.title,
+                status = DownloadStatus.QUEUED,
+                mode = mode,
+                quality = if (mode == MediaMode.VIDEO) _state.value.recommendedQuality else "Best",
+                totalBytes = item.sizeBytes
+            )
+            cancelledIds.remove(record.id)
+            pausedIds.remove(record.id)
+            nextHistory = enqueueDownloadRecord(nextHistory, record)
+            queuedRecords += record
+            added++
+        }
+        if (added == 0) {
+            mutate { copy(tab = 1, message = "Selected links are already active.") }
+            return
+        }
+        _state.value = _state.value.copy(
+            history = nextHistory,
+            tab = 1,
+            message = if (added == 1) "Added to download queue" else "Added $added to download queue"
+        )
+        persistHistoryImmediately(context, nextHistory)
+        queuedRecords.forEach { rec -> scheduleDownload(rec, rec.mode, rec.quality) }
+    }
     fun setCustomFileName(value: String) = mutate { copy(customFileName = value) }
     fun setDownloadSettings(value: DownloadSettings) {
         mutate { copy(downloadSettings = value) }
