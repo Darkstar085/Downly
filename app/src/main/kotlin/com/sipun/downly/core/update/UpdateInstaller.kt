@@ -12,13 +12,15 @@ import java.io.File
 class UpdateInstaller(private val context: Context) {
     enum class Result { Success, FileMissing, PermissionRequired, Failed }
 
+    fun canRequestPackageInstalls(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+
     fun installDownloadedUpdate(): Result {
         val update = UpdateManager.getDownloadedUpdate(context) ?: return Result.FileMissing
         val apk = File(File(context.filesDir, "updates"), update.fileName)
         if (!apk.isFile) return Result.FileMissing
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) return Result.PermissionRequired
+        if (!canRequestPackageInstalls()) return Result.PermissionRequired
 
         return try {
             val uri = FileProvider.getUriForFile(context, context.packageName + ".files", apk)

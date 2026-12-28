@@ -122,7 +122,7 @@
     <string name="update_ready">Update ready</string>
     <string name="update_version_name">Downly %1$s</string>
     <string name="update_version_available">Downly %1$s is available.</string>
-    <string name="update_label_download">Download</string>
+    <string name="update_label_download">Size</string>
     <string name="update_label_released">Released</string>
     <string name="update_whats_new">What\'s new</string>
     <string name="update_download">Download</string>
@@ -133,6 +133,9 @@
     <string name="update_download_failed">Update download failed. Please try again.</string>
     <string name="update_file_missing">The downloaded update is missing or failed verification. Download it again.</string>
     <string name="update_permission_required">Allow Downly to install unknown apps to continue.</string>
+    <string name="update_permission_title">Allow app installs</string>
+    <string name="update_permission_message">Turn on Install unknown apps for Downly. The update stays saved so it installs right away when you come back.</string>
+    <string name="update_permission_allow">Open settings</string>
     <string name="update_install_failed">Could not start the Android installer.</string>
     <string name="update_progress_size">%1$s / %2$s</string>
     <string name="update_progress_percent">%1$d%%</string>

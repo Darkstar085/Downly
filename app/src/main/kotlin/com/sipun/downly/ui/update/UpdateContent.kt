@@ -24,11 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +54,7 @@ import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.downlyDialogBorder
 import com.sipun.downly.ui.components.DownloadProgressDialog
 import com.sipun.downly.ui.components.UpdateDialog
+import com.sipun.downly.ui.components.UpdatePermissionDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,29 +92,45 @@ fun UpdateContent(
     var checkingForUpdate by remember { mutableStateOf(false) }
     var updateCheckFailed by remember { mutableStateOf(false) }
     var updateCheckError by remember { mutableStateOf<String?>(null) }
+    var showPermissionDialog by remember { mutableStateOf(false) }
+    var waitingForInstallPermission by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(installRequested) {
-        if (!installRequested) return@LaunchedEffect
-        onInstallRequestConsumed()
+    fun tryInstall() {
         when (installer.installDownloadedUpdate()) {
-            UpdateInstaller.Result.Success -> Unit
+            UpdateInstaller.Result.Success -> showPermissionDialog = false
             UpdateInstaller.Result.FileMissing -> Toast.makeText(
                 context,
                 updateFileMissingMessage,
                 Toast.LENGTH_LONG
             ).show()
-
-            UpdateInstaller.Result.PermissionRequired -> {
-                Toast.makeText(context, updatePermissionRequiredMessage, Toast.LENGTH_LONG).show()
-                installer.openInstallPermissionSettings()
-            }
-
+            UpdateInstaller.Result.PermissionRequired -> showPermissionDialog = true
             UpdateInstaller.Result.Failed -> Toast.makeText(
                 context,
                 updateInstallFailedMessage,
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    DisposableEffect(lifecycleOwner, waitingForInstallPermission) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                waitingForInstallPermission &&
+                installer.canRequestPackageInstalls()
+            ) {
+                waitingForInstallPermission = false
+                tryInstall()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(installRequested) {
+        if (!installRequested) return@LaunchedEffect
+        onInstallRequestConsumed()
+        tryInstall()
     }
 
     LaunchedEffect(Unit) {
@@ -223,33 +244,7 @@ fun UpdateContent(
                     downloading = true
                     UpdateManager.enqueueDownload(context, update)
                 },
-                onInstall = {
-                    when (installer.installDownloadedUpdate()) {
-                        UpdateInstaller.Result.Success -> Unit
-                        UpdateInstaller.Result.FileMissing ->
-                            Toast.makeText(
-                                context,
-                                updateFileMissingMessage,
-                                Toast.LENGTH_LONG
-                            ).show()
-
-                        UpdateInstaller.Result.PermissionRequired -> {
-                            Toast.makeText(
-                                context,
-                                updatePermissionRequiredMessage,
-                                Toast.LENGTH_LONG
-                            ).show()
-                            installer.openInstallPermissionSettings()
-                        }
-
-                        UpdateInstaller.Result.Failed ->
-                            Toast.makeText(
-                                context,
-                                updateInstallFailedMessage,
-                                Toast.LENGTH_LONG
-                            ).show()
-                    }
-                },
+                onInstall = ::tryInstall,
                 onDismiss = {
                     pendingUpdate = null
                     downloadedUpdate = null
@@ -258,6 +253,20 @@ fun UpdateContent(
                 },
             )
         }
+    }
+
+    if (showPermissionDialog) {
+        UpdatePermissionDialog(
+            onOpenSettings = {
+                showPermissionDialog = false
+                waitingForInstallPermission = true
+                installer.openInstallPermissionSettings()
+            },
+            onDismiss = {
+                showPermissionDialog = false
+                waitingForInstallPermission = false
+            }
+        )
     }
 
     if (checkingForUpdate) {

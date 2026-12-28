@@ -69,6 +69,16 @@ def release_tags():
     text = output(["gh", "release", "list", "--repo", repo, "--limit", "100", "--json", "tagName", "--jq", ".[].tagName"])
     return [line for line in text.splitlines() if line]
 
+SKIP_COMMIT_TYPES = {"chore", "ci", "build", "docs", "test"}
+SKIP_NOTE_PREFIXES = (
+    "prepare downly",
+    "prepare for ",
+    "bump version",
+    "update apk download badge",
+    "update download badge",
+    "commit generated download json",
+)
+
 def notes():
     _, tag, _ = version_info()
     tags = release_tags()
@@ -79,10 +89,16 @@ def notes():
     for subject in commits:
         if ":" not in subject:
             continue
-        item = subject.split(":", 1)[1].strip()
-        if item and item not in seen:
-            seen.add(item)
-            entries.append(f"- {item[0].upper()}{item[1:]}")
+        prefix, raw_item = subject.split(":", 1)
+        commit_type = re.split(r"[(<!]", prefix, maxsplit=1)[0].strip().lower()
+        if commit_type in SKIP_COMMIT_TYPES:
+            continue
+        item = raw_item.strip()
+        lower = item.lower()
+        if not item or lower.startswith(SKIP_NOTE_PREFIXES) or lower in seen:
+            continue
+        seen.add(lower)
+        entries.append(f"- {item[0].upper()}{item[1:]}")
     if not entries:
         entries.append("- Maintenance and improvements.")
     if previous:
@@ -152,13 +168,12 @@ def notify():
 
     notes_path = Path("RELEASE_NOTES.md")
     bullets = []
-    skip_prefixes = ("prepare downly", "update apk download badge", "commit generated download json")
     if notes_path.is_file():
         for line in notes_path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
             if stripped.startswith("- "):
                 item = stripped[2:].strip()
-                if item.lower().startswith(skip_prefixes):
+                if item.lower().startswith(SKIP_NOTE_PREFIXES):
                     continue
                 bullets.append(f"• {html.escape(item)}")
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -105,7 +106,7 @@ fun UpdateDialog(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 132.dp)
+                                .heightIn(max = 220.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
@@ -180,6 +181,8 @@ fun DownloadProgressDialog(
                         .height(8.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
                 Row(
                     Modifier.fillMaxWidth(),
@@ -210,6 +213,30 @@ fun DownloadProgressDialog(
             }
         }
     }
+}
+
+@Composable
+fun UpdatePermissionDialog(
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ExpressiveBottomSheetDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.update_permission_title),
+        message = stringResource(R.string.update_permission_message),
+        confirmText = stringResource(R.string.update_permission_allow),
+        onConfirm = onOpenSettings,
+        dismissText = stringResource(R.string.update_later),
+        onDismissClick = onDismiss,
+        icon = {
+            Icon(
+                Icons.Rounded.AdminPanelSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+    )
 }
 
 @Composable
