@@ -45,6 +45,12 @@ data class MediaOptions(
     val audioOptions: List<AudioOption>
 )
 
+data class TorrentFileItem(
+    val index: Int,
+    val name: String,
+    val sizeBytes: Long
+)
+
 data class MediaPreview(
     val title: String,
     val uploader: String = "",
@@ -62,7 +68,8 @@ data class MediaPreview(
     val fileCategory: String = "FILE",
     val sourceHost: String = "",
     val resumable: Boolean? = null,
-    val lastModified: String = ""
+    val lastModified: String = "",
+    val torrentFiles: List<TorrentFileItem> = emptyList()
 )
 
 @Serializable
@@ -155,6 +162,9 @@ data class ScreenState(
     val historySearchQuery: String = "",
     val isSearchActive: Boolean = false,
     val downloadSettings: DownloadSettings = DownloadSettings(),
-    val mediaDefaults: MediaDefaults = MediaDefaults()
+    val mediaDefaults: MediaDefaults = MediaDefaults(),
+    val torrentSequential: Boolean = false,
+    val torrentSeed: Boolean = false,
+    val selectedTorrentFileIndices: Set<Int> = emptySet()
 )
 

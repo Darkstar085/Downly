@@ -395,9 +395,17 @@ fun sha256Hex(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+fun isMagnetLink(value: String): Boolean {
+    val trimmed = value.trim()
+    return trimmed.startsWith("magnet:?", ignoreCase = true) &&
+        (trimmed.contains("xt=urn:btih:", ignoreCase = true) ||
+            trimmed.contains("xt=urn:btmh:", ignoreCase = true))
+}
+
 fun normalizeUrl(value: String): String {
     var trimmed = value.trim()
     if (trimmed.isBlank()) return ""
+    if (trimmed.startsWith("magnet:", ignoreCase = true)) return trimmed
     if (trimmed.startsWith("https//")) trimmed = "https://" + trimmed.removePrefix("https//")
     else if (trimmed.startsWith("http//")) trimmed = "http://" + trimmed.removePrefix("http//")
     else if (trimmed.startsWith("ttps://")) trimmed = "https://" + trimmed.removePrefix("ttps://")
@@ -409,6 +417,7 @@ fun normalizeUrl(value: String): String {
 
 fun isValidUrl(value: String): Boolean {
     val normalized = normalizeUrl(value)
+    if (isMagnetLink(normalized)) return true
     val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return false
     return uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.host!!.contains(
         "."

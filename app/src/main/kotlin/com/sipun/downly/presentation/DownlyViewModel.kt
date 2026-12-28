@@ -102,6 +102,7 @@ class DownlyViewModel : ViewModel() {
     companion object {
         private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
         private val pausedIds = ConcurrentHashMap.newKeySet<String>()
+        private val activeTorrentProcesses = ConcurrentHashMap<String, Process>()
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -330,6 +331,21 @@ class DownlyViewModel : ViewModel() {
         embedMetadata = p.getString("def_embed_metadata", "ASK") ?: "ASK"
     )
 
+    fun setTorrentSequential(value: Boolean) = mutate { copy(torrentSequential = value) }
+    fun setTorrentSeed(value: Boolean) = mutate { copy(torrentSeed = value) }
+    fun toggleTorrentFile(index: Int) = mutate {
+        val next = if (selectedTorrentFileIndices.contains(index)) {
+            selectedTorrentFileIndices - index
+        } else {
+            selectedTorrentFileIndices + index
+        }
+        copy(selectedTorrentFileIndices = next)
+    }
+    fun setAllTorrentFilesSelected(selected: Boolean) = mutate {
+        val next = if (selected) preview?.torrentFiles?.map { it.index }?.toSet().orEmpty() else emptySet()
+        copy(selectedTorrentFileIndices = next)
+    }
+
     fun setAdvancedExpanded(value: Boolean) = mutate { copy(advancedExpanded = value) }
     fun setQualityDropdownExpanded(value: Boolean) =
         mutate { copy(qualityDropdownExpanded = value) }
@@ -480,6 +496,51 @@ class DownlyViewModel : ViewModel() {
             mutate { copy(message = "Downloader is starting. Please tap Fetch info again shortly.") }
             return
         }
+        if (com.sipun.downly.utils.isMagnetLink(url)) {
+            val torrentName = com.sipun.downly.utils.parseMagnetDisplayName(url)
+            val preview = MediaPreview(
+                title = torrentName,
+                url = url,
+                isDirectFile = true,
+                fileExtension = "torrent",
+                directFileName = torrentName,
+                fileCategory = "Torrents",
+                sourceHost = "magnet / aria2c",
+                resumable = true
+            )
+            mutate {
+                copy(
+                    busy = false,
+                    preview = preview,
+                    mode = MediaMode.FILE,
+                    customFileName = torrentName,
+                    downloadLocation = "Downloads/Downly/Torrents",
+                    selectedTorrentFileIndices = emptySet(),
+                    message = "Fetching torrent file list via DHT…"
+                )
+            }
+            appContext?.let { ctx ->
+                worker.execute {
+                    val files = com.sipun.downly.utils.fetchTorrentFiles(ctx, url)
+                    if (files.isNotEmpty() && _state.value.preview?.url == url) {
+                        val totalBytes = files.sumOf { it.sizeBytes }.takeIf { it > 0L }
+                        mutate {
+                            copy(
+                                preview = this.preview?.copy(
+                                    torrentFiles = files,
+                                    fileSize = totalBytes
+                                ),
+                                selectedTorrentFileIndices = files.map { it.index }.toSet(),
+                                message = "Magnet link ready"
+                            )
+                        }
+                    } else if (_state.value.preview?.url == url) {
+                        mutate { copy(message = "Magnet link ready") }
+                    }
+                }
+            }
+            return
+        }
         mutate {
             copy(
                 busy = true,
@@ -619,8 +680,15 @@ class DownlyViewModel : ViewModel() {
                 else -> null
             }
         } else null
-        val selectedQuality = qualityOverride
-            ?: if (current.mode == MediaMode.VIDEO && current.quality == "Smart") current.recommendedQuality else current.quality
+        val selectedQuality = if (com.sipun.downly.utils.isMagnetLink(url) &&
+            current.preview?.torrentFiles?.isNotEmpty() == true &&
+            current.selectedTorrentFileIndices.isNotEmpty()
+        ) {
+            "torrent:" + current.selectedTorrentFileIndices.sorted().joinToString(",")
+        } else {
+            qualityOverride
+                ?: if (current.mode == MediaMode.VIDEO && current.quality == "Smart") current.recommendedQuality else current.quality
+        }
         val knownTotalBytes = when {
             current.preview?.isDirectFile == true -> current.preview.fileSize
             current.mode == MediaMode.AUDIO -> {
@@ -859,6 +927,84 @@ class DownlyViewModel : ViewModel() {
         return request
     }
 
+    private fun executeTorrentDownload(record: DownloadRecord): DownloadStatus {
+        val context = appContext ?: return DownloadStatus.FAILED
+        val notifId = record.id.hashCode()
+        val safeName = com.sipun.downly.utils.sanitizeFileName(record.title, "torrent")
+        val targetDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Downly/Torrents/$safeName"
+        )
+        if (!targetDir.exists()) targetDir.mkdirs()
+        val dhtFile = File(context.cacheDir, "dht.dat")
+        val selectedIndices = record.quality
+            .takeIf { it.startsWith("torrent:") }
+            ?.removePrefix("torrent:")
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toSet()
+            .orEmpty()
+        val args = com.sipun.downly.utils.buildAria2cArgs(
+            source = record.url,
+            outputDir = targetDir.absolutePath,
+            dhtFilePath = dhtFile.absolutePath,
+            seedAfterComplete = _state.value.torrentSeed,
+            sequential = _state.value.torrentSequential,
+            selectedFileIndices = selectedIndices
+        )
+        setRecord(record.id) {
+            copy(status = DownloadStatus.DOWNLOADING, detail = "Fetching magnet metadata (DHT)…")
+        }
+        DownloadNotificationHelper.showProgress(context, notifId, record.title, 0, "Fetching magnet metadata…", record.id)
+        var maxFraction = 0f
+        var lastUiUpdateAt = 0L
+        val exitCode = try {
+            com.sipun.downly.utils.runAria2c(
+                context = context,
+                args = args,
+                onProcessStarted = { activeTorrentProcesses[record.id] = it },
+                onLine = { line ->
+                    if (cancelledIds.contains(record.id) || pausedIds.contains(record.id)) return@runAria2c
+                    val p = com.sipun.downly.utils.parseAria2cProgress(line) ?: return@runAria2c
+                    maxFraction = com.sipun.downly.utils.monotonicProgressFraction(maxFraction, p.percent)
+                    val now = System.currentTimeMillis()
+                    if (p.percent < 100f && now - lastUiUpdateAt < 250L) return@runAria2c
+                    lastUiUpdateAt = now
+                    val detail = com.sipun.downly.utils.formatTorrentDetail(p)
+                    val pct = (maxFraction * 100f).toInt().coerceIn(0, 100)
+                    DownloadNotificationHelper.showProgress(context, notifId, record.title, pct, detail, record.id)
+                    setRecord(record.id) {
+                        copy(status = DownloadStatus.DOWNLOADING, progress = maxFraction, detail = detail)
+                    }
+                }
+            )
+        } finally {
+            activeTorrentProcesses.remove(record.id)
+        }
+        return when {
+            cancelledIds.contains(record.id) -> DownloadStatus.CANCELLED
+            pausedIds.contains(record.id) -> DownloadStatus.PAUSED
+            exitCode == 0 -> {
+                DownloadNotificationHelper.showComplete(context, notifId, record.title)
+                setRecord(record.id) {
+                    copy(
+                        status = DownloadStatus.COMPLETE,
+                        progress = 1f,
+                        detail = "Download complete",
+                        filePath = "Download/Downly/Torrents/$safeName"
+                    )
+                }
+                DownloadStatus.COMPLETE
+            }
+            else -> {
+                val err = "Torrent download failed (aria2c exit $exitCode)"
+                DownloadNotificationHelper.showFailed(context, notifId, record.title, err)
+                setRecord(record.id) { copy(status = DownloadStatus.FAILED, detail = err) }
+                DownloadStatus.FAILED
+            }
+        }
+    }
+
     private fun executeDownload(
         record: DownloadRecord,
         mode: MediaMode,
@@ -866,6 +1012,9 @@ class DownlyViewModel : ViewModel() {
         settings: DownloadSettings
     ): DownloadStatus {
         if (cancelledIds.contains(record.id)) return DownloadStatus.CANCELLED
+        if (com.sipun.downly.utils.isMagnetLink(record.url)) {
+            return executeTorrentDownload(record)
+        }
         try {
             setRecord(record.id) {
                 copy(
@@ -1479,6 +1628,7 @@ class DownlyViewModel : ViewModel() {
             pausedIds.add(record.id)
             appContext?.let { DownloadNotificationHelper.showPaused(it, record.id.hashCode(), record.title, record.id) }
             setRecord(record.id) { copy(status = DownloadStatus.PAUSED, detail = "Pausing…") }
+            activeTorrentProcesses.remove(record.id)?.destroy()
             if (!YoutubeDL.destroyProcessById(record.id)) {
                 pausedIds.remove(record.id)
                 setRecord(record.id) {
@@ -1528,6 +1678,7 @@ class DownlyViewModel : ViewModel() {
         pausedIds.remove(record.id)
         appContext?.let { DownloadWorkManager.cancel(it, record.id) }
         appContext?.let { DownloadNotificationHelper.cancel(it, record.id.hashCode()) }
+        activeTorrentProcesses.remove(record.id)?.destroy()
         YoutubeDL.destroyProcessById(record.id)
         removeDownloadRecord(record.id)
     }
@@ -1538,6 +1689,7 @@ class DownlyViewModel : ViewModel() {
         pausedIds.remove(record.id)
         appContext?.let { DownloadWorkManager.cancel(it, record.id) }
         appContext?.let { DownloadNotificationHelper.cancel(it, record.id.hashCode()) }
+        activeTorrentProcesses.remove(record.id)?.destroy()
         YoutubeDL.destroyProcessById(record.id)
 
         val nextHistory = _state.value.history.filterNot { it.id == record.id }

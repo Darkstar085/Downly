@@ -1011,6 +1011,142 @@ fun DownloadScreen(
                 }
             }
 
+            if (preview.fileCategory == "Torrents") {
+                if (preview.torrentFiles.isEmpty() && state.message == "Fetching torrent file list via DHT…") {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = rememberGlassCardTint(),
+                            border = downlyCardBorder()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = accentGreen
+                                )
+                                Text(
+                                    "Fetching file list via DHT…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                if (preview.torrentFiles.isNotEmpty()) {
+                    item {
+                        val selectedCount = state.selectedTorrentFileIndices.size
+                        val totalCount = preview.torrentFiles.size
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = rememberGlassCardTint(),
+                            border = downlyCardBorder()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "Select files ($selectedCount/$totalCount)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(
+                                            onClick = { vm.setAllTorrentFilesSelected(true) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("All", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        TextButton(
+                                            onClick = { vm.setAllTorrentFilesSelected(false) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("None", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    preview.torrentFiles.forEach { file ->
+                                        val checked = state.selectedTorrentFileIndices.contains(file.index)
+                                        Surface(
+                                            onClick = { vm.toggleTorrentFile(file.index) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (checked) accentGreen.copy(alpha = 0.10f)
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                androidx.compose.material3.Checkbox(
+                                                    checked = checked,
+                                                    onCheckedChange = { vm.toggleTorrentFile(file.index) }
+                                                )
+                                                Text(
+                                                    file.name,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    formatBytes(file.sizeBytes),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = rememberGlassCardTint(),
+                        border = downlyCardBorder()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            SettingToggleRow("Sequential download", state.torrentSequential) {
+                                vm.setTorrentSequential(it)
+                            }
+                            SettingToggleRow("Seed after complete", state.torrentSeed) {
+                                vm.setTorrentSeed(it)
+                            }
+                        }
+                    }
+                }
+            }
+
             val canCustomizeDirect = com.sipun.downly.utils.isDirectMediaCustomizable(preview)
             if (canCustomizeDirect) {
                 item {
@@ -1090,8 +1226,16 @@ fun DownloadScreen(
             }
 
             item {
+                val isTorrentWithFiles = preview.fileCategory == "Torrents" && preview.torrentFiles.isNotEmpty()
+                val selectedTorrentBytes = if (isTorrentWithFiles) {
+                    preview.torrentFiles
+                        .filter { state.selectedTorrentFileIndices.contains(it.index) }
+                        .sumOf { it.sizeBytes }
+                } else 0L
+                val canStart = !isTorrentWithFiles || state.selectedTorrentFileIndices.isNotEmpty()
                 DownlyConcentricButton(
                     onClick = vm::startBestDownload,
+                    enabled = canStart,
                     modifier = Modifier.fillMaxWidth(),
                     height = 52.dp,
                     primaryFill = true
@@ -1101,7 +1245,16 @@ fun DownloadScreen(
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
-                    Text("Download", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(
+                        when {
+                            isTorrentWithFiles && !canStart -> "Select at least 1 file"
+                            isTorrentWithFiles && selectedTorrentBytes > 0L -> "Download Torrent · ${formatBytes(selectedTorrentBytes)}"
+                            preview.fileCategory == "Torrents" -> "Download Torrent"
+                            else -> "Download"
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
                 }
             }
         }
@@ -1774,6 +1927,8 @@ private val NON_ERROR_HOME_MESSAGES = setOf(
     "Downloader ready",
     "Starting downloader…",
     "Direct file link ready",
+    "Magnet link ready",
+    "Fetching torrent file list via DHT…",
     "Media details ready",
     "Added to download queue",
     "Download cancelled",
