@@ -475,26 +475,30 @@ fun DownlyGlassBottomSheetOverlay(
     containerColor: Color = MaterialTheme.colorScheme.surface,
     useBackdropBlur: Boolean = true,
     backdropSnapshot: FrostedBackdropSnapshot? = null,
+    frostedTint: Color? = null,
+    glassTint: Color? = null,
+    darkTheme: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (isDownlyGlassActive()) {
         HostGlassOverlay {
-            val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
+            val isDark = darkTheme ?: (LocalGlassDarkTheme.current ?: isSystemInDarkTheme())
+            CompositionLocalProvider(LocalGlassDarkTheme provides isDark) {
             val progress = remember { Animatable(0f) }
             val dragOffset = remember { Animatable(0f) }
             val scope = rememberCoroutineScope()
             val density = LocalDensity.current
             val dismissThresholdPx = with(density) { 96.dp.toPx() }
             val noOpInteraction = remember { MutableInteractionSource() }
-            val glassTint = rememberGlassOverlayTint()
-            val glassBorder = BorderStroke(0.85.dp, rememberGlassOverlayBorderColor())
+            val resolvedGlassTint = glassTint ?: rememberGlassOverlayTint()
+            val glassBorder = rememberGlassBarBorderStroke()
             val sheetShape = RoundedCornerShape(30.dp)
             val solidSheetColor = if (isDark) {
                 MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)
             } else {
                 Color.White.copy(alpha = 0.97f)
             }
-            val frostedTint = if (isDark) {
+            val resolvedFrostedTint = frostedTint ?: if (isDark) {
                 Color(0xFF14171D).copy(alpha = 0.78f)
             } else {
                 Color.White.copy(alpha = 0.72f)
@@ -538,7 +542,7 @@ fun DownlyGlassBottomSheetOverlay(
                         FrostedGlassSurface(
                             snapshot = backdropSnapshot,
                             shape = sheetShape,
-                            tint = frostedTint,
+                            tint = resolvedFrostedTint,
                             fallbackColor = solidSheetColor,
                             modifier = Modifier.matchParentSize()
                         )
@@ -550,7 +554,7 @@ fun DownlyGlassBottomSheetOverlay(
                                     if (useBackdropBlur) {
                                         mod.downlyGlassSurface(
                                             shape = sheetShape,
-                                            tint = glassTint,
+                                            tint = resolvedGlassTint,
                                             blurRadius = 18.dp,
                                             fallbackBackground = containerColor
                                         )
@@ -616,6 +620,7 @@ fun DownlyGlassBottomSheetOverlay(
                     }
                 }
             }
+            }
         }
     } else {
         val sheetState = rememberBottomSheetState(
@@ -653,11 +658,11 @@ fun FrostedGlassSurface(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.90f)
+    val rimBorder = rememberGlassBarBorderStroke()
     val sheenColors = if (isDark) {
-        listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.01f), Color.White.copy(alpha = 0.03f))
+        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.02f), Color.White.copy(alpha = 0.06f))
     } else {
-        listOf(Color.White.copy(alpha = 0.48f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.24f))
+        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.14f))
     }
     var originInWindow by remember { mutableStateOf(Offset.Zero) }
     Box(
@@ -698,7 +703,7 @@ fun FrostedGlassSurface(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .border(BorderStroke(0.85.dp, rimColor), shape)
+                .border(rimBorder, shape)
         )
     }
 }
