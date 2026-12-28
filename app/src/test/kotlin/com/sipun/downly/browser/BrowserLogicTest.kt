@@ -19,6 +19,81 @@ class BrowserLogicTest {
         assertFalse(BrowserAdBlocker.isBlocked("https://doubleclick.net/ad.js", "https://www.trusted.org/video", true, setOf("trusted.org")))
         assertTrue(BrowserAdBlocker.isHostAllowlisted("https://m.trusted.org/watch", setOf("trusted.org")))
         assertFalse(BrowserAdBlocker.isHostAllowlisted("https://other.org/watch", setOf("trusted.org")))
+        assertTrue(BrowserAdBlocker.isBlocked("https://ed.handsabdal.com/r8QYcxdOKBc/131627", "https://new19.hdhub4u.cl", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://cvt-s2.agl002.online/o/s/e76a9373ce91219b49a6044fc2da252e.js", "https://new19.hdhub4u.cl", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://x.agl099.site/o/s/0123456789abcdef0123456789abcdef.js", "https://new19.hdhub4u.cl", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://cdn.example.net/o/s/e76a9373ce91219b49a6044fc2da252e.js", "https://new19.hdhub4u.cl", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://sads.adsboosters.xyz/45853c7768b73459d33b659b9837a869.js", "https://greenmotors.cc", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://ukankingwithea.com/", "https://hdplay4u.net", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://d7oc8z3lu6svo.cloudfront.net/?lzcod=1740695", "https://hdplay4u.net", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://d3h4vtr7axmx3p.cloudfront.net/?rtvhd=1142489", "https://greenmotors.cc", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://scripts.cleverwebserver.com/5c331aac4ed7df6d91074fd332f8891a.js", "https://4khdhub.lol", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://win.parimatchs-casinos.com/in/casino/adult-wheel/", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://media.scrtsai.com/vast.xml?g=twinred_pps", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://cdn1.traffichaus.com/scripts/v5.20.5/videojs_ima.js", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://4.adsco.re/", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://dodgyfactoidprecut.com/bn.js", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://bobsleddomesticglandular.com/on.js", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://nappyonsetstiffness.com/on.js", "https://xanimeporn.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://wingsmob.com/1/e5e8dd1c9c149a5e60b72911a0f16acf", "https://4khdhub.lol", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://awta.swettry.com/global/landpage/_assets/_shared/Page.js", "https://4khdhub.lol", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://gatsmamilla.com/1clkn/48786", "https://ouo.press", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://rotating-ad.example/1clkn/99999", "https://ouo.press", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://go.dafabet.com/promo", "https://ouo.press", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://twesirrukxa.de/xzojmuoj/atltcelt", "https://hanime.moe", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://funyme.com/prelanders/clickbox/index.html", "https://hanime.moe", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://www.youtube.com/ytcs/adinteraction?label=videoplaytime100", "https://m.youtube.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://www.youtube.com/api/stats/ads?ns=yt", "https://m.youtube.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.isBlocked("https://m.youtube.com/youtubei/v1/player/ad_break", "https://m.youtube.com", true, emptySet()))
+        assertTrue(BrowserAdBlocker.buildCosmeticJs("https://m.youtube.com/watch?v=abc").contains("downly-yt-adblock-css"))
+        assertFalse(BrowserAdBlocker.buildCosmeticJs("https://example.com/").contains("downly-yt-adblock-css"))
+        assertFalse(BrowserAdBlocker.isBlocked("https://d12345.cloudfront.net/video/episode1.mp4", "https://example.com", true, emptySet()))
+        assertFalse(BrowserAdBlocker.isBlocked("https://example.com/articles/ad-banner-guide", "https://example.com", true, emptySet(), isMainFrame = true))
+        assertEquals(
+            BrowserAdBlocker.PopupAction.OPEN_TAB,
+            BrowserAdBlocker.resolvePopupAction("https://hdplay4u.net/series/tt13918446/s-01/ep-01", "https://new19.hdhub4u.cl", true, emptySet())
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.BLOCK,
+            BrowserAdBlocker.resolvePopupAction("https://random-ad.example/i2fyQ6ERXHhM9/141561?param_5=3689", "https://greenmotors.cc", true, emptySet())
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.BLOCK,
+            BrowserAdBlocker.resolvePopupAction(
+                targetUrl = "https://hijack.example/promo",
+                pageUrl = "https://new19.hdhub4u.cl",
+                enabled = true,
+                allowlistedHosts = emptySet(),
+                anchorUrl = "https://greenmotors.club/?id=abc"
+            )
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.OPEN_TAB,
+            BrowserAdBlocker.resolvePopupAction(
+                targetUrl = "https://sub.greenmotors.club/?id=abc",
+                pageUrl = "https://new19.hdhub4u.cl",
+                enabled = true,
+                allowlistedHosts = emptySet(),
+                anchorUrl = "https://greenmotors.club/?id=abc"
+            )
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.BLOCK,
+            BrowserAdBlocker.resolvePopupAction("https://1xbet.com/promo", "https://new19.hdhub4u.cl", true, emptySet())
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.MAGNET,
+            BrowserAdBlocker.resolvePopupAction("magnet:?xt=urn:btih:1234", "https://new19.hdhub4u.cl", true, emptySet())
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.WAIT,
+            BrowserAdBlocker.resolvePopupAction("about:blank", "https://new19.hdhub4u.cl", true, emptySet())
+        )
+        assertEquals(
+            BrowserAdBlocker.PopupAction.IGNORE,
+            BrowserAdBlocker.resolvePopupAction("intent://open", "https://new19.hdhub4u.cl", true, emptySet())
+        )
+        assertTrue(BrowserAdBlocker.COSMETIC_HIDE_JS.contains("downly-adblock-css"))
     }
 
     @Test
@@ -125,5 +200,146 @@ class BrowserLogicTest {
         assertTrue(leftOfEdge in 1..254)
         assertTrue(rightOfEdge in 1..254)
         assertTrue(rightOfEdge > leftOfEdge)
+    }
+
+    @Test
+    fun adBlockEngineSupportsHostsNetworkExceptionsModifiersPopupsAndCosmetics() {
+        val rules = listOf(
+            "! Title: Test Filter List",
+            "[Adblock Plus 2.0]",
+            "0.0.0.0 localhost",
+            "0.0.0.0 tracker.example.com # inline comment",
+            "127.0.0.1 ads.beta.org",
+            "||adserver.net^",
+            "||cdn.example.com/ads/*\$script,third-party",
+            "@@||cdn.example.com/ads/player.js\$script,domain=good.com",
+            "||forced.net^\$important",
+            "@@||forced.net^",
+            "*\$popup,domain=poppy.site",
+            "||bad.unsupported^\$redirect=noopjs",
+            "example.com##+js(set-constant, x, false)",
+            "##.global-ad-box",
+            "news.site##.sticky-banner",
+            "news.site#@#.global-ad-box",
+            "~safe.site##.nag-overlay"
+        )
+        assertEquals("Test Filter List", AdBlockEngine.extractListTitle(rules.asSequence()))
+        val engine = AdBlockEngine.parse(listOf(rules.asSequence()))
+
+        assertEquals(
+            AdBlockDecision.BLOCKED,
+            engine.evaluate("https://sub.tracker.example.com/pixel", "https://news.site", AdBlockResourceType.IMAGE).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://localhost/api", "https://news.site", AdBlockResourceType.XHR).decision
+        )
+        assertEquals(
+            AdBlockDecision.BLOCKED,
+            engine.evaluate("https://ads.beta.org/b.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
+        )
+        assertEquals(
+            AdBlockDecision.BLOCKED,
+            engine.evaluate("https://cdn.example.com/ads/slot.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://cdn.example.com/ads/slot.js", "https://cdn.example.com", AdBlockResourceType.SCRIPT).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://cdn.example.com/ads/slot.png", "https://news.site", AdBlockResourceType.IMAGE).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED_EXCEPTION,
+            engine.evaluate("https://cdn.example.com/ads/player.js", "https://good.com", AdBlockResourceType.SCRIPT).decision
+        )
+        assertEquals(
+            AdBlockDecision.BLOCKED,
+            engine.evaluate("https://forced.net/ad.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
+        )
+        assertEquals(
+            AdBlockDecision.BLOCKED,
+            engine.evaluate("https://anything.example/promo", "https://poppy.site", AdBlockResourceType.POPUP).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://anything.example/promo", "https://other.site", AdBlockResourceType.POPUP).decision
+        )
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://bad.unsupported/a.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
+        )
+
+        val newsSelectors = engine.buildCosmeticSelectors("https://www.news.site/article")
+        assertTrue(newsSelectors.contains(".sticky-banner"))
+        assertFalse(newsSelectors.contains(".global-ad-box"))
+        assertTrue(newsSelectors.contains(".nag-overlay"))
+
+        val safeSelectors = engine.buildCosmeticSelectors("https://safe.site/home")
+        assertTrue(safeSelectors.contains(".global-ad-box"))
+        assertFalse(safeSelectors.contains(".nag-overlay"))
+        assertTrue(AdBlockEngine.buildCosmeticInjectionJs(newsSelectors).contains("downly-filter-css"))
+    }
+
+    @Test
+    fun subscribeLinksAndResourceTypesParseCorrectly() {
+        val abp = AdBlockEngine.parseSubscribeLink("abp:subscribe?location=https%3A%2F%2Feasylist.to%2Feasylist%2Feasylist.txt&title=EasyList+Custom")
+        assertEquals("https://easylist.to/easylist/easylist.txt", abp?.location)
+        assertEquals("EasyList Custom", abp?.title)
+
+        val ubo = AdBlockEngine.parseSubscribeLink("ubo:subscribe?location=https://small.oisd.nl/")
+        assertEquals("https://small.oisd.nl/", ubo?.location)
+        assertNull(ubo?.title)
+
+        val web = AdBlockEngine.parseSubscribeLink("https://subscribe.adblockplus.org/?location=https%3A%2F%2Fexample.com%2Flist.txt&title=Demo")
+        assertEquals("https://example.com/list.txt", web?.location)
+        assertEquals("Demo", web?.title)
+
+        assertNull(AdBlockEngine.parseSubscribeLink("abp:subscribe?location=javascript:alert(1)"))
+        assertNull(AdBlockEngine.parseSubscribeLink("https://example.com/page"))
+
+        assertEquals(AdBlockResourceType.DOCUMENT, AdBlockEngine.inferResourceType("https://example.com", "text/html", true))
+        assertEquals(AdBlockResourceType.SCRIPT, AdBlockEngine.inferResourceType("https://cdn.example/app.js?v=1", "*/*", false))
+        assertEquals(AdBlockResourceType.IMAGE, AdBlockEngine.inferResourceType("https://cdn.example/a", "image/webp", false))
+        assertEquals(AdBlockResourceType.STYLESHEET, AdBlockEngine.inferResourceType("https://cdn.example/s.css", "*/*", false))
+        assertEquals(AdBlockResourceType.MEDIA, AdBlockEngine.inferResourceType("https://cdn.example/v.m3u8", "*/*", false))
+        assertTrue(AdBlockEngine.sameRegistrableDomain("sub.site.co.uk", "www.site.co.uk"))
+        assertFalse(AdBlockEngine.sameRegistrableDomain("a.co.uk", "b.co.uk"))
+    }
+
+    @Test
+    fun defaultFilterListsAreUniqueOrderedAndUseHttps() {
+        val lists = AdBlockEngine.defaultFilterLists()
+        val ids = lists.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(21, lists.size)
+        assertTrue(lists.all { it.url.startsWith("https://") && it.builtIn })
+
+        assertTrue(lists.all { it.enabled })
+
+        val expectedNewIds = setOf(
+            "ublock-filters",
+            "ublock-unbreak",
+            "ublock-quick-fixes",
+            "ublock-resource-abuse",
+            "ublock-badware",
+            "ublock-privacy",
+            "adguard-base",
+            "adguard-tracking",
+            "adguard-popup-overlays",
+            "adguard-social",
+            "adblock-warning-removal",
+            "aaklist",
+            "fanboy-indian",
+            "oisd-big",
+            "hagezi-pro"
+        )
+        assertTrue(ids.containsAll(expectedNewIds))
+
+        val megaIndex = listOf("oisd-big", "hagezi-pro", "adguard-tracking").minOf { ids.indexOf(it) }
+        listOf("ublock-unbreak", "ublock-quick-fixes", "adblock-warning-removal", "easylist", "adguard-popup-overlays").forEach { id ->
+            assertTrue("Expected $id before mega-lists", ids.indexOf(id) in 0 until megaIndex)
+        }
     }
 }

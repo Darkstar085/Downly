@@ -11,6 +11,8 @@ internal object BrowserStore {
     private const val KEY_HISTORY = "history_json"
     private const val KEY_ADBLOCK = "adblock_enabled"
     private const val KEY_ALLOWLIST = "adblock_allowlist"
+    private const val KEY_FILTER_LISTS = "adblock_filter_lists_json"
+    private const val KEY_MANUAL_FILTERS = "adblock_manual_filters"
     private const val MAX_HISTORY = 150
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -125,5 +127,43 @@ internal object BrowserStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(KEY_ALLOWLIST, hosts)
             .apply()
+    }
+
+    fun encodeFilterLists(items: List<FilterListSource>): String = json.encodeToString(items)
+    fun decodeFilterLists(raw: String): List<FilterListSource> =
+        runCatching { json.decodeFromString<List<FilterListSource>>(raw) }.getOrDefault(emptyList())
+
+    fun readFilterLists(context: Context): List<FilterListSource> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_FILTER_LISTS, null)
+            ?: return AdBlockEngine.defaultFilterLists()
+        val decoded = decodeFilterLists(raw)
+        if (decoded.isEmpty()) return AdBlockEngine.defaultFilterLists()
+        val existingIds = decoded.map { it.id }.toSet()
+        return decoded + AdBlockEngine.defaultFilterLists().filter { it.id !in existingIds }
+    }
+
+    fun writeFilterLists(context: Context, items: List<FilterListSource>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_FILTER_LISTS, encodeFilterLists(items))
+            .apply()
+    }
+
+    fun readManualFilters(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MANUAL_FILTERS, "")
+            .orEmpty()
+
+    fun writeManualFilters(context: Context, raw: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MANUAL_FILTERS, raw)
+            .apply()
+    }
+
+    fun filterListFile(context: Context, id: String): java.io.File {
+        val dir = java.io.File(context.noBackupFilesDir, "adblock")
+        if (!dir.exists()) dir.mkdirs()
+        val safeId = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return java.io.File(dir, "$safeId.txt")
     }
 }

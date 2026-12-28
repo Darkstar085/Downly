@@ -1,6 +1,7 @@
 package com.sipun.downly
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -71,6 +72,114 @@ class BrowserInstrumentedTest {
     }
 
     @Test
+    fun adBlockerFiltersStreamingAdsAndResolvesEpisodePopups() {
+        assertTrue(
+            com.sipun.downly.browser.BrowserAdBlocker.isBlocked(
+                "https://ed.handsabdal.com/r8QYcxdOKBc/131627",
+                "https://new19.hdhub4u.cl",
+                true,
+                emptySet()
+            )
+        )
+        assertTrue(
+            com.sipun.downly.browser.BrowserAdBlocker.isBlocked(
+                "https://cvt-s2.agl002.online/o/s/e76a9373ce91219b49a6044fc2da252e.js",
+                "https://new19.hdhub4u.cl",
+                true,
+                emptySet()
+            )
+        )
+        assertEquals(
+            com.sipun.downly.browser.BrowserAdBlocker.PopupAction.OPEN_TAB,
+            com.sipun.downly.browser.BrowserAdBlocker.resolvePopupAction(
+                "https://hdplay4u.net/series/tt13918446/s-01/ep-01",
+                "https://new19.hdhub4u.cl",
+                true,
+                emptySet()
+            )
+        )
+        assertEquals(
+            com.sipun.downly.browser.BrowserAdBlocker.PopupAction.BLOCK,
+            com.sipun.downly.browser.BrowserAdBlocker.resolvePopupAction(
+                "https://1xbet.com/santa",
+                "https://new19.hdhub4u.cl",
+                true,
+                emptySet()
+            )
+        )
+        assertTrue(
+            com.sipun.downly.browser.BrowserAdBlocker.isBlocked(
+                "https://d3h4vtr7axmx3p.cloudfront.net/?rtvhd=1142489",
+                "https://greenmotors.cc",
+                true,
+                emptySet()
+            )
+        )
+        assertEquals(
+            com.sipun.downly.browser.BrowserAdBlocker.PopupAction.BLOCK,
+            com.sipun.downly.browser.BrowserAdBlocker.resolvePopupAction(
+                targetUrl = "https://hijack.example/promo",
+                pageUrl = "https://new19.hdhub4u.cl",
+                enabled = true,
+                allowlistedHosts = emptySet(),
+                anchorUrl = "https://greenmotors.club/?id=abc"
+            )
+        )
+    }
+
+    @Test
+    fun browserStorePersistsFilterListsAndManualFiltersAndAdBlockSheetWorks() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prevLists = BrowserStore.readFilterLists(context)
+        val prevManual = BrowserStore.readManualFilters(context)
+        try {
+            val customList = com.sipun.downly.browser.FilterListSource(
+                id = "test-custom",
+                title = "Custom Test",
+                url = "https://example.com/list.txt",
+                enabled = true,
+                builtIn = false,
+                ruleCount = 42
+            )
+            BrowserStore.writeFilterLists(context, prevLists + customList)
+            assertTrue(BrowserStore.readFilterLists(context).any { it.id == "test-custom" && it.ruleCount == 42 })
+
+            BrowserStore.writeManualFilters(context, "||blocked-manual.example^")
+            assertEquals("||blocked-manual.example^", BrowserStore.readManualFilters(context))
+
+            composeRule.setContent {
+                DownlyTheme(darkTheme = true, liquidGlass = false) {
+                    BrowserScreen(
+                        liquidGlass = false,
+                        onBackToHome = {},
+                        onFetchInHome = {},
+                        onQueueMedia = {}
+                    )
+                }
+            }
+            composeRule.onNodeWithContentDescription("Browser menu").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Browser menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Manage filters", substring = true).performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("AdBlock filters").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("EasyList").assertIsDisplayed()
+            composeRule.onNodeWithText("Add").performClick()
+            composeRule.onNodeWithText("Subscribe to filter list").assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.onNodeWithText("Manual").performClick()
+            composeRule.onNodeWithText("Save & apply").assertIsDisplayed()
+            composeRule.onNodeWithText("Resources (0)").performClick()
+            composeRule.onNodeWithText("Reload the page to inspect blocked and allowed requests.").assertIsDisplayed()
+        } finally {
+            BrowserStore.writeFilterLists(context, prevLists)
+            BrowserStore.writeManualFilters(context, prevManual)
+        }
+    }
+
+    @Test
     fun browserScreenShowsGoogleHomeWithoutBookmarksAndSupportsSwipeDrawerFolders() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prevBookmarks = BrowserStore.readBookmarks(context)
@@ -94,7 +203,18 @@ class BrowserInstrumentedTest {
             composeRule.onNodeWithText("Google").assertIsDisplayed()
             composeRule.onNodeWithText("Search Google or enter link").assertIsDisplayed()
             composeRule.onNodeWithText("YouTube").assertDoesNotExist()
-            composeRule.onNodeWithContentDescription("Browser home").assertIsDisplayed()
+            val forwardBounds = composeRule.onNodeWithContentDescription("Forward").fetchSemanticsNode().boundsInRoot
+            val reloadBounds = composeRule.onNodeWithContentDescription("Reload")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .fetchSemanticsNode().boundsInRoot
+            val homeBounds = composeRule.onNodeWithContentDescription("Browser home")
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(forwardBounds.left < reloadBounds.left)
+            assertTrue(reloadBounds.left < homeBounds.left)
+            composeRule.onNodeWithContentDescription("Bookmark").assertDoesNotExist()
+            composeRule.onNodeWithContentDescription("Remove bookmark").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Browser home").performClick()
             composeRule.onNodeWithText("Google").assertIsDisplayed()
 
@@ -161,8 +281,145 @@ class BrowserInstrumentedTest {
             }
             composeRule.onNodeWithText("Bookmarks").assertIsDisplayed()
             composeRule.onNodeWithText("Archive").assertIsDisplayed()
+            composeRule.onNodeWithText("Bookmarks").performTouchInput {
+                swipeRight(startX = left + 2f, endX = right + 600f)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("1").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Tabs (1)").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(composeRule.onAllNodesWithText("New tab").fetchSemanticsNodes().size >= 2)
+            composeRule.onNodeWithText("Start page").assertIsDisplayed()
+            composeRule.onNodeWithText("Incognito").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Close").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithContentDescription("Browser menu").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Manage filters", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Manage filters", substring = true).performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("AdBlock filters").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("EasyList").assertIsDisplayed()
+            composeRule.onNodeWithText("Manual").performClick()
+            composeRule.onNodeWithText("Save & apply").assertIsDisplayed()
+            composeRule.onNodeWithText("Resources (0)").performClick()
+            composeRule.onNodeWithText("Reload the page to inspect blocked and allowed requests.").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Close").performClick()
         } finally {
             BrowserStore.writeBookmarks(context, prevBookmarks)
         }
+    }
+
+    @Test
+    fun bookmarkModalCreatesFolderSavesEditsAndRemovesBookmark() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prevBookmarks = BrowserStore.readBookmarks(context)
+        val prevFolders = BrowserStore.readFolders(context)
+        val prevHistory = BrowserStore.readHistory(context)
+        try {
+            BrowserStore.writeBookmarks(context, emptyList())
+            BrowserStore.writeFolders(context, emptyList())
+
+            composeRule.setContent {
+                DownlyTheme(darkTheme = true, liquidGlass = true) {
+                    BrowserScreen(
+                        liquidGlass = true,
+                        initialUrl = "https://example.com",
+                        onBackToHome = {},
+                        onFetchInHome = {},
+                        onQueueMedia = {}
+                    )
+                }
+            }
+
+            composeRule.onNodeWithContentDescription("Browser menu").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Add bookmark").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Add bookmark").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("No folder (outside on sheet)").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Outside").assertIsDisplayed()
+            composeRule.onNodeWithText("No folder (outside on sheet)").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("+ New folder").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("+ New folder").performClick()
+            composeRule.onNodeWithText("Folder name").performTextInput("Watch Later")
+            composeRule.onNodeWithText("Add").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Inside folder").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Watch Later").assertIsDisplayed()
+            composeRule.onNodeWithText("Save").performClick()
+            composeRule.waitUntil(3_000) {
+                BrowserStore.readBookmarks(context).isNotEmpty()
+            }
+
+            val savedFolders = BrowserStore.readFolders(context)
+            val watchLater = savedFolders.firstOrNull { it.name == "Watch Later" }
+            assertTrue(watchLater != null)
+            val savedBookmark = BrowserStore.readBookmarks(context).single()
+            assertTrue(savedBookmark.url.startsWith("https://example.com"))
+            assertEquals(watchLater!!.id, savedBookmark.folderId)
+
+            composeRule.onNodeWithContentDescription("Browser menu").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Edit bookmark").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Edit bookmark").performClick()
+            composeRule.waitUntil(3_000) {
+                composeRule.onAllNodesWithText("Update").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText("Watch Later").assertIsDisplayed()
+            composeRule.onNodeWithText("Remove").performClick()
+            composeRule.waitUntil(3_000) {
+                BrowserStore.readBookmarks(context).isEmpty()
+            }
+        } finally {
+            BrowserStore.writeFolders(context, prevFolders)
+            BrowserStore.writeBookmarks(context, prevBookmarks)
+            BrowserStore.writeHistory(context, prevHistory)
+        }
+    }
+
+    @Test
+    fun backClosesActiveTabBeforeExitingBrowser() {
+        var exitedHome = false
+        composeRule.setContent {
+            DownlyTheme(darkTheme = false, liquidGlass = true) {
+                BrowserScreen(
+                    liquidGlass = true,
+                    initialUrl = "",
+                    onBackToHome = { exitedHome = true },
+                    onFetchInHome = {},
+                    onQueueMedia = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("1").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("New tab").fetchSemanticsNodes().size >= 2
+        }
+        composeRule.onAllNodesWithText("New tab")[1].performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertFalse(exitedHome)
+
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertTrue(exitedHome)
     }
 }

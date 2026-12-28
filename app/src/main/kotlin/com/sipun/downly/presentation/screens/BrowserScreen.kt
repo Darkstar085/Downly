@@ -18,7 +18,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -44,6 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -98,10 +101,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,6 +121,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -148,16 +154,29 @@ import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
 import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.FrostedBackdropSnapshot
 import com.sipun.downly.presentation.theme.FrostedGlassSurface
+import com.sipun.downly.presentation.theme.LocalLiquidGlassEnabled
 import com.sipun.downly.presentation.theme.captureFrostedBackdrop
 import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
 import com.sipun.downly.presentation.theme.downlyCardBorder
+import com.sipun.downly.presentation.theme.rememberGlassBarBorderStroke
+import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
+import com.sipun.downly.presentation.theme.rememberGlassInnerContainerColor
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.sipun.downly.utils.formatBytes
+import com.sipun.downly.browser.AdBlockDecision
+import com.sipun.downly.browser.AdBlockEngine
+import com.sipun.downly.browser.AdBlockLogEntry
+import com.sipun.downly.browser.AdBlockResourceType
+import com.sipun.downly.browser.AdBlockSubscribeLink
+import com.sipun.downly.browser.FilterListSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 private const val DESKTOP_USER_AGENT =
@@ -184,7 +203,8 @@ enum class BrowserSheet {
     NONE,
     MEDIA,
     TABS,
-    MENU
+    MENU,
+    ADBLOCK
 }
 
 private enum class EdgeDrawerTab {
@@ -213,7 +233,14 @@ fun BrowserScreen(
     var history by remember { mutableStateOf(BrowserStore.readHistory(context)) }
     var adBlockEnabled by remember { mutableStateOf(BrowserStore.readAdBlockEnabled(context)) }
     var allowlist by remember { mutableStateOf(BrowserStore.readAllowlist(context)) }
+    var filterLists by remember { mutableStateOf(BrowserStore.readFilterLists(context)) }
+    var manualFilters by remember { mutableStateOf(BrowserStore.readManualFilters(context)) }
+    var activeRuleCount by remember { mutableStateOf(BrowserAdBlocker.activeRuleCount) }
+    var updatingFilterLists by remember { mutableStateOf(false) }
+    var pendingSubscribe by remember { mutableStateOf<AdBlockSubscribeLink?>(null) }
+    val resourceLogs = remember { androidx.compose.runtime.mutableStateMapOf<String, List<AdBlockLogEntry>>() }
     var activeSheet by remember { mutableStateOf(BrowserSheet.NONE) }
+    var bookmarkDialogOpen by remember { mutableStateOf(false) }
     var editingUrl by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
     var homeQuery by remember { mutableStateOf("") }
@@ -239,6 +266,83 @@ fun BrowserScreen(
     val currentAllowlist by rememberUpdatedState(allowlist)
     val currentOnFetch by rememberUpdatedState(onFetchInHome)
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val count = withContext(Dispatchers.IO) {
+            BrowserAdBlocker.rebuildNow(context).second
+        }
+        activeRuleCount = count
+        val hasMissingEnabled = filterLists.any { item ->
+            if (!item.enabled) return@any false
+            val file = BrowserStore.filterListFile(context, item.id)
+            !file.isFile || file.length() == 0L
+        }
+        if (hasMissingEnabled && !updatingFilterLists) {
+            updatingFilterLists = true
+            val updated = withContext(Dispatchers.IO) {
+                BrowserAdBlocker.refreshAllLists(context, onlyMissing = true)
+            }
+            filterLists = updated
+            activeRuleCount = BrowserAdBlocker.activeRuleCount
+            updatingFilterLists = false
+        }
+    }
+
+    fun recordResourceLog(tabId: String, entry: AdBlockLogEntry) {
+        val current = resourceLogs[tabId].orEmpty()
+        if (current.firstOrNull()?.let { it.url == entry.url && it.decision == entry.decision } == true) return
+        resourceLogs[tabId] = (listOf(entry) + current).take(60)
+    }
+
+    fun rebuildFiltersAsync(reloadActive: Boolean = false) {
+        scope.launch {
+            val (_, count) = withContext(Dispatchers.IO) { BrowserAdBlocker.rebuildNow(context) }
+            activeRuleCount = count
+            if (reloadActive && activeTab.url.isNotBlank()) webViews[activeTab.id]?.reload()
+        }
+    }
+
+    fun updateAllFilterLists() {
+        if (updatingFilterLists) return
+        updatingFilterLists = true
+        scope.launch {
+            val updated = withContext(Dispatchers.IO) { BrowserAdBlocker.refreshAllLists(context) }
+            filterLists = updated
+            activeRuleCount = BrowserAdBlocker.activeRuleCount
+            updatingFilterLists = false
+            Toast.makeText(context, "Filter lists updated", Toast.LENGTH_SHORT).show()
+            if (activeTab.url.isNotBlank()) webViews[activeTab.id]?.reload()
+        }
+    }
+
+    fun addFilterList(url: String, title: String) {
+        if (updatingFilterLists) return
+        val existing = filterLists.firstOrNull { it.url.equals(url, ignoreCase = true) }
+        val targetSource = existing?.copy(
+            title = title.ifBlank { existing.title },
+            enabled = true
+        ) ?: FilterListSource(title = title.ifBlank { BrowserAdBlocker.extractHost(url) ?: url }, url = url, enabled = true)
+        updatingFilterLists = true
+        scope.launch {
+            val fetched = withContext(Dispatchers.IO) {
+                val downloaded = BrowserAdBlocker.downloadList(context, targetSource)
+                val next = if (existing != null) {
+                    filterLists.map { if (it.id == existing.id) downloaded else it }
+                } else {
+                    filterLists + downloaded
+                }
+                BrowserStore.writeFilterLists(context, next)
+                BrowserAdBlocker.rebuildNow(context)
+                next to downloaded
+            }
+            filterLists = fetched.first
+            activeRuleCount = BrowserAdBlocker.activeRuleCount
+            updatingFilterLists = false
+            val err = fetched.second.lastError
+            val msg = if (err == null) "Added ${fetched.second.title}" else "List error: $err"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val incognito = activeTab.incognito
     val pageBg = if (incognito) Color(0xFF141619) else MaterialTheme.colorScheme.background
     val dockTint = if (incognito) Color(0xFF1F2329).copy(alpha = if (liquidGlass) 0.88f else 0.98f)
@@ -251,10 +355,28 @@ fun BrowserScreen(
     val dividerColor = if (incognito) Color.White.copy(alpha = 0.09f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
     val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
+    val sheetDark = isDark || incognito
+    val baseScheme = MaterialTheme.colorScheme
+    val sheetScheme = remember(baseScheme, incognito, isDark) {
+        if (incognito && !isDark) {
+            baseScheme.copy(
+                background = Color(0xFF141619),
+                surface = Color(0xFF181B21),
+                surfaceContainerLow = Color(0xFF1A1E24),
+                surfaceContainer = Color(0xFF1E2228),
+                surfaceContainerHigh = Color(0xFF23272E),
+                surfaceContainerHighest = Color(0xFF2B3038),
+                onSurface = Color(0xFFEEF1F4),
+                onSurfaceVariant = Color(0xFF98A2AD),
+                outline = Color.White.copy(alpha = 0.22f),
+                outlineVariant = Color.White.copy(alpha = 0.12f)
+            )
+        } else baseScheme
+    }
     val drawerSurface = when {
-        incognito -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.80f else 0.98f)
-        isDark -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.78f else 0.98f)
-        else -> Color.White.copy(alpha = if (liquidGlass) 0.72f else 0.98f)
+        incognito -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.62f else 0.98f)
+        isDark -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.58f else 0.98f)
+        else -> Color.White.copy(alpha = if (liquidGlass) 0.56f else 0.98f)
     }
     val drawerFallback = when {
         incognito -> Color(0xFF1E2228).copy(alpha = if (liquidGlass) 0.90f else 0.98f)
@@ -276,9 +398,30 @@ fun BrowserScreen(
         }
     }
 
+    fun closeSheet() {
+        activeSheet = BrowserSheet.NONE
+        if (!bookmarkDialogOpen && drawerProgress.value <= 0.001f) backdropSnapshot = null
+    }
+
+    fun openBookmarkDialog() {
+        if (activeTab.url.isBlank()) return
+        val fromSheet = activeSheet != BrowserSheet.NONE
+        activeSheet = BrowserSheet.NONE
+        if (liquidGlass && !fromSheet && backdropSnapshot == null) {
+            captureSnapshotIfNeeded(force = true) { bookmarkDialogOpen = true }
+        } else {
+            bookmarkDialogOpen = true
+        }
+    }
+
+    fun closeBookmarkDialog() {
+        bookmarkDialogOpen = false
+        if (activeSheet == BrowserSheet.NONE && drawerProgress.value <= 0.001f) backdropSnapshot = null
+    }
+
     fun openSheet(sheet: BrowserSheet) {
-        if (liquidGlass) {
-            captureSnapshotIfNeeded(force = true) { activeSheet = sheet }
+        if (liquidGlass && (activeSheet == BrowserSheet.NONE || backdropSnapshot == null)) {
+            captureSnapshotIfNeeded(force = activeSheet == BrowserSheet.NONE) { activeSheet = sheet }
         } else {
             activeSheet = sheet
         }
@@ -302,7 +445,7 @@ fun BrowserScreen(
         renamingFolder = null
         scope.launch {
             drawerProgress.animateTo(0f, drawerSettleSpec)
-            if (activeSheet == BrowserSheet.NONE) backdropSnapshot = null
+            if (activeSheet == BrowserSheet.NONE && !bookmarkDialogOpen) backdropSnapshot = null
         }
     }
 
@@ -315,7 +458,7 @@ fun BrowserScreen(
         }
         scope.launch {
             drawerProgress.animateTo(target, drawerSettleSpec)
-            if (target == 0f && activeSheet == BrowserSheet.NONE) backdropSnapshot = null
+            if (target == 0f && activeSheet == BrowserSheet.NONE && !bookmarkDialogOpen) backdropSnapshot = null
         }
     }
 
@@ -396,12 +539,16 @@ fun BrowserScreen(
         }
     }
 
+    fun destroyWebView(webView: WebView) {
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+        webView.stopLoading()
+        webView.destroy()
+    }
+
     fun closeTab(id: String) {
-        val closing = tabs.firstOrNull { it.id == id }
-        webViews.remove(id)?.apply {
-            stopLoading()
-            destroy()
-        }
+        val closingIndex = tabs.indexOfFirst { it.id == id }
+        val closing = tabs.getOrNull(closingIndex)
+        webViews.remove(id)?.let(::destroyWebView)
         val remaining = tabs.filterNot { it.id == id }
         if (closing?.incognito == true && remaining.none { it.incognito }) {
             clearIncognitoData()
@@ -412,7 +559,18 @@ fun BrowserScreen(
             activeTabId = fresh.id
         } else {
             tabs = remaining
-            if (activeTabId == id) activeTabId = remaining.last().id
+            if (activeTabId == id) {
+                activeTabId = remaining[(closingIndex - 1).coerceAtLeast(0)].id
+            }
+        }
+    }
+
+    fun handleBack() {
+        val wv = webViews[activeTab.id]
+        when {
+            wv?.canGoBack() == true -> wv.goBack()
+            tabs.size > 1 -> closeTab(activeTab.id)
+            else -> onBackToHome()
         }
     }
 
@@ -424,30 +582,14 @@ fun BrowserScreen(
         )
         tabs = tabs + tab
         activeTabId = tab.id
-        activeSheet = BrowserSheet.NONE
+        closeSheet()
         editingUrl = false
-    }
-
-    fun toggleBookmark() {
-        val url = activeTab.url
-        if (url.isBlank()) return
-        val existing = bookmarks.firstOrNull { it.url == url }
-        val next = if (existing != null) {
-            bookmarks.filterNot { it.url == url }
-        } else {
-            listOf(BrowserBookmark(title = activeTab.title.ifBlank { url }, url = url)) + bookmarks
-        }
-        bookmarks = next
-        BrowserStore.writeBookmarks(context, next)
     }
 
     DisposableEffect(Unit) {
         onDispose {
             val hadIncognito = tabs.any { it.incognito }
-            webViews.values.forEach {
-                it.stopLoading()
-                it.destroy()
-            }
+            webViews.values.forEach(::destroyWebView)
             webViews.clear()
             if (hadIncognito) clearIncognitoData()
         }
@@ -455,26 +597,27 @@ fun BrowserScreen(
 
     BackHandler {
         when {
+            bookmarkDialogOpen -> closeBookmarkDialog()
             drawerProgress.value > 0.05f && drawerFolderId != null && drawerTab == EdgeDrawerTab.BOOKMARKS -> drawerFolderId = null
             drawerProgress.value > 0.05f -> closeDrawer()
-            activeSheet != BrowserSheet.NONE -> activeSheet = BrowserSheet.NONE
+            activeSheet != BrowserSheet.NONE -> closeSheet()
             editingUrl -> editingUrl = false
             findVisible -> {
                 findVisible = false
                 findQuery = ""
                 webViews[activeTab.id]?.clearMatches()
             }
-            webViews[activeTab.id]?.canGoBack() == true -> webViews[activeTab.id]?.goBack()
-            else -> onBackToHome()
+            else -> handleBack()
         }
     }
 
-    val isBookmarked = activeTab.url.isNotBlank() && bookmarks.any { it.url == activeTab.url }
     val currentHost = BrowserAdBlocker.extractHost(activeTab.url)
     val hostAllowlisted = BrowserAdBlocker.isHostAllowlisted(activeTab.url, allowlist)
+    val existingBookmark = bookmarks.firstOrNull { activeTab.url.isNotBlank() && it.url == activeTab.url }
 
+    Box(modifier = modifier.fillMaxSize()) {
     BoxWithConstraints(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(pageBg)
             .statusBarsPadding()
@@ -563,6 +706,12 @@ fun BrowserScreen(
                                     },
                                     onMediaFound = { media -> recordMedia(activeTab.id, media) },
                                     onMagnet = { magnet -> currentOnFetch(magnet) },
+                                    onOpenNewTab = { url -> openNewTab(isIncognito = activeTab.incognito, url = url) },
+                                    onResourceChecked = { entry -> recordResourceLog(activeTab.id, entry) },
+                                    onSubscribeList = { link ->
+                                        pendingSubscribe = link
+                                        openSheet(BrowserSheet.ADBLOCK)
+                                    },
                                     onProbe = { probeDomMedia(activeTab.id) }
                                 )
                             },
@@ -765,19 +914,6 @@ fun BrowserScreen(
                                     )
                                 }
                             }
-                            if (activeTab.url.isNotBlank()) {
-                                Icon(
-                                    if (activeTab.loading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                    contentDescription = if (activeTab.loading) "Stop" else "Reload",
-                                    tint = mutedInk,
-                                    modifier = Modifier
-                                        .size(17.dp)
-                                        .clickable {
-                                            val wv = webViews[activeTab.id]
-                                            if (activeTab.loading) wv?.stopLoading() else wv?.reload()
-                                        }
-                                )
-                            }
                         }
                     }
 
@@ -787,10 +923,7 @@ fun BrowserScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = {
-                                val wv = webViews[activeTab.id]
-                                if (wv?.canGoBack() == true) wv.goBack() else onBackToHome()
-                            },
+                            onClick = ::handleBack,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ink, modifier = Modifier.size(19.dp))
@@ -807,25 +940,27 @@ fun BrowserScreen(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
+                        val canReload = activeTab.url.isNotBlank()
+                        IconButton(
+                            onClick = {
+                                val wv = webViews[activeTab.id]
+                                if (activeTab.loading) wv?.stopLoading() else wv?.reload()
+                            },
+                            enabled = canReload,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                if (activeTab.loading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                if (activeTab.loading) "Stop" else "Reload",
+                                tint = ink.copy(alpha = if (canReload) 1f else 0.35f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                         IconButton(
                             onClick = ::goHome,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(Icons.Rounded.Home, "Browser home", tint = ink, modifier = Modifier.size(19.dp))
-                        }
-                        IconButton(
-                            onClick = {
-                                if (activeTab.url.isBlank()) openDrawer(EdgeDrawerTab.BOOKMARKS)
-                                else toggleBookmark()
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                if (isBookmarked) "Remove bookmark" else "Bookmark",
-                                tint = if (isBookmarked) accent else ink,
-                                modifier = Modifier.size(19.dp)
-                            )
                         }
                         Box(
                             modifier = Modifier
@@ -894,7 +1029,8 @@ fun BrowserScreen(
                         onClick = ::closeDrawer
                     )
             )
-            EdgeBookmarksDrawer(
+            CompositionLocalProvider(LocalGlassDarkTheme provides sheetDark) {
+                EdgeBookmarksDrawer(
                 widthDp = drawerWidthDp,
                 offsetPx = ((1f - drawerProgress.value) * drawerWidthPx).roundToInt(),
                 liquidGlass = liquidGlass,
@@ -987,20 +1123,91 @@ fun BrowserScreen(
                 },
                 dragModifier = dragModifier,
                 modifier = Modifier.align(Alignment.CenterEnd)
-            )
+                )
+            }
         }
+    }
+
+    if (bookmarkDialogOpen && activeTab.url.isNotBlank()) {
+        CompositionLocalProvider(LocalGlassDarkTheme provides sheetDark) {
+            MaterialTheme(colorScheme = sheetScheme) {
+                CompositionLocalProvider(LocalContentColor provides sheetScheme.onSurface) {
+                    BookmarkEditorDialog(
+                        url = activeTab.url,
+                        host = currentHost,
+                        initialTitle = existingBookmark?.title ?: activeTab.title.ifBlank { activeTab.url },
+                        initialFolderId = existingBookmark?.folderId,
+                        isEditing = existingBookmark != null,
+                        folders = folders,
+                        incognito = incognito,
+                        liquidGlass = liquidGlass,
+                        backdropSnapshot = backdropSnapshot,
+                        onCreateFolder = { name ->
+                            val clean = name.trim()
+                            if (clean.isBlank()) return@BookmarkEditorDialog null
+                            val nextFolders = BrowserStore.addFolder(folders, clean)
+                            if (nextFolders !== folders) {
+                                folders = nextFolders
+                                BrowserStore.writeFolders(context, nextFolders)
+                            }
+                            nextFolders.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.id
+                        },
+                        onSave = { title, folderId ->
+                            val cleanTitle = title.trim().ifBlank { activeTab.url }
+                            val next = if (existingBookmark != null) {
+                                bookmarks.map {
+                                    if (it.id == existingBookmark.id) it.copy(title = cleanTitle, folderId = folderId) else it
+                                }
+                            } else {
+                                listOf(BrowserBookmark(title = cleanTitle, url = activeTab.url, folderId = folderId)) + bookmarks
+                            }
+                            bookmarks = next
+                            BrowserStore.writeBookmarks(context, next)
+                            val folderName = folderId?.let { id -> folders.firstOrNull { it.id == id }?.name }
+                            Toast.makeText(
+                                context,
+                                if (folderName != null) "Saved in \"$folderName\"" else "Saved outside on Bookmarks sheet",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            closeBookmarkDialog()
+                        },
+                        onRemove = {
+                            val next = bookmarks.filterNot { it.url == activeTab.url }
+                            bookmarks = next
+                            BrowserStore.writeBookmarks(context, next)
+                            Toast.makeText(context, "Bookmark removed", Toast.LENGTH_SHORT).show()
+                            closeBookmarkDialog()
+                        },
+                        onDismiss = ::closeBookmarkDialog
+                    )
+                }
+            }
+        }
+    }
     }
 
     if (activeSheet != BrowserSheet.NONE) {
         DownlyGlassBottomSheetOverlay(
-            onDismissRequest = {
-                activeSheet = BrowserSheet.NONE
-                if (drawerProgress.value <= 0.001f) backdropSnapshot = null
-            },
+            onDismissRequest = ::closeSheet,
+            containerColor = if (incognito && !isDark) Color(0xFF181B21) else MaterialTheme.colorScheme.surface,
             useBackdropBlur = activeTab.url.isBlank(),
-            backdropSnapshot = backdropSnapshot
+            backdropSnapshot = backdropSnapshot,
+            darkTheme = sheetDark,
+            frostedTint = when {
+                incognito -> Color(0xFF14171D).copy(alpha = 0.62f)
+                isDark -> Color(0xFF14171D).copy(alpha = 0.58f)
+                else -> Color.White.copy(alpha = 0.56f)
+            },
+            glassTint = when {
+                incognito -> Color(0xFF14171D).copy(alpha = 0.48f)
+                isDark -> Color(0xFF14171D).copy(alpha = 0.46f)
+                else -> Color.White.copy(alpha = 0.42f)
+            }
         ) {
-            when (activeSheet) {
+            CompositionLocalProvider(LocalGlassDarkTheme provides sheetDark) {
+                MaterialTheme(colorScheme = sheetScheme) {
+                    CompositionLocalProvider(LocalContentColor provides sheetScheme.onSurface) {
+                        when (activeSheet) {
                 BrowserSheet.MEDIA -> MediaGrabSheetContent(
                     media = activeTab.detectedMedia,
                     selectedUrls = selectedMediaUrls,
@@ -1008,26 +1215,26 @@ fun BrowserScreen(
                         selectedMediaUrls = if (url in selectedMediaUrls) selectedMediaUrls - url else selectedMediaUrls + url
                     },
                     onFetchSingle = { url ->
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                         onFetchInHome(url)
                     },
                     onQueueSelected = { items ->
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                         onQueueMedia(items)
                     },
-                    onClose = { activeSheet = BrowserSheet.NONE }
+                    onClose = ::closeSheet
                 )
                 BrowserSheet.TABS -> TabsSheetContent(
                     tabs = tabs,
                     activeTabId = activeTab.id,
                     onSelect = { id ->
                         activeTabId = id
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
                     onCloseTab = ::closeTab,
                     onNewTab = { openNewTab(isIncognito = false) },
                     onNewIncognito = { openNewTab(isIncognito = true) },
-                    onClose = { activeSheet = BrowserSheet.NONE }
+                    onClose = ::closeSheet
                 )
                 BrowserSheet.MENU -> BrowserMenuSheetContent(
                     activeTab = activeTab,
@@ -1035,6 +1242,8 @@ fun BrowserScreen(
                     host = currentHost,
                     hostAllowlisted = hostAllowlisted,
                     bookmarkCount = bookmarks.size,
+                    isBookmarked = existingBookmark != null,
+                    onOpenBookmarkDialog = ::openBookmarkDialog,
                     onNewIncognito = { openNewTab(isIncognito = true) },
                     onToggleAdBlock = {
                         adBlockEnabled = it
@@ -1047,22 +1256,25 @@ fun BrowserScreen(
                         BrowserStore.writeAllowlist(context, next)
                         webViews[activeTab.id]?.reload()
                     },
+                    onOpenAdBlockFilters = { openSheet(BrowserSheet.ADBLOCK) },
+                    activeFilterCount = filterLists.count { it.enabled },
+                    activeRuleCount = activeRuleCount,
                     onToggleDesktop = { enabled ->
                         updateTab(activeTab.id) { copy(desktopMode = enabled) }
                         webViews[activeTab.id]?.apply {
                             settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else null
                             if (activeTab.url.isNotBlank()) reload()
                         }
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
                     onFindInPage = {
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                         findVisible = true
                     },
                     onOpenBookmarks = { openDrawer(EdgeDrawerTab.BOOKMARKS) },
                     onOpenHistory = { openDrawer(EdgeDrawerTab.HISTORY) },
                     onHome = {
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                         onBackToHome()
                     },
                     onCopyUrl = {
@@ -1071,7 +1283,7 @@ fun BrowserScreen(
                             cm.setPrimaryClip(ClipData.newPlainText("URL", activeTab.url))
                             Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                         }
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
                     onShareUrl = {
                         if (activeTab.url.isNotBlank()) {
@@ -1085,7 +1297,7 @@ fun BrowserScreen(
                             } catch (_: Exception) {
                             }
                         }
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
                     onOpenExternal = {
                         if (activeTab.url.isNotBlank()) {
@@ -1094,7 +1306,7 @@ fun BrowserScreen(
                             } catch (_: Exception) {
                             }
                         }
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
                     onClearData = {
                         history = emptyList()
@@ -1102,11 +1314,46 @@ fun BrowserScreen(
                         clearIncognitoData()
                         webViews.values.forEach { it.clearCache(true) }
                         Toast.makeText(context, "Browsing data cleared", Toast.LENGTH_SHORT).show()
-                        activeSheet = BrowserSheet.NONE
+                        closeSheet()
                     },
-                    onClose = { activeSheet = BrowserSheet.NONE }
+                    onClose = ::closeSheet
+                )
+                BrowserSheet.ADBLOCK -> AdBlockSheetContent(
+                    filterLists = filterLists,
+                    manualFilters = manualFilters,
+                    resourceLog = resourceLogs[activeTab.id].orEmpty(),
+                    activeRuleCount = activeRuleCount,
+                    updatingLists = updatingFilterLists,
+                    pendingSubscribe = pendingSubscribe,
+                    onConsumePendingSubscribe = { pendingSubscribe = null },
+                    onToggleList = { id, enabled ->
+                        val next = filterLists.map { if (it.id == id) it.copy(enabled = enabled) else it }
+                        filterLists = next
+                        BrowserStore.writeFilterLists(context, next)
+                        rebuildFiltersAsync(reloadActive = true)
+                    },
+                    onDeleteList = { id ->
+                        val next = filterLists.filterNot { it.id == id }
+                        filterLists = next
+                        BrowserStore.writeFilterLists(context, next)
+                        BrowserStore.filterListFile(context, id).delete()
+                        rebuildFiltersAsync(reloadActive = true)
+                    },
+                    onAddList = ::addFilterList,
+                    onUpdateAll = ::updateAllFilterLists,
+                    onSaveManualFilters = { raw ->
+                        manualFilters = raw
+                        BrowserStore.writeManualFilters(context, raw)
+                        rebuildFiltersAsync(reloadActive = true)
+                        Toast.makeText(context, "Manual rules saved", Toast.LENGTH_SHORT).show()
+                    },
+                    onClearLog = { resourceLogs[activeTab.id] = emptyList() },
+                    onClose = ::closeSheet
                 )
                 BrowserSheet.NONE -> {}
+                        }
+                    }
+                }
             }
         }
     }
@@ -1766,6 +2013,11 @@ private fun DownlyPlainTextField(
 }
 
 @Composable
+internal fun browserSheetInnerBorder(divider: Color): BorderStroke =
+    if (LocalLiquidGlassEnabled.current) rememberGlassBarBorderStroke()
+    else BorderStroke(0.75.dp, divider)
+
+@Composable
 private fun MediaGrabSheetContent(
     media: List<DetectedMedia>,
     selectedUrls: Set<String>,
@@ -1776,6 +2028,7 @@ private fun MediaGrabSheetContent(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val chosen = media.filter { it.url in selectedUrls }
+    val divider = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1791,43 +2044,50 @@ private fun MediaGrabSheetContent(
                 Icon(Icons.Rounded.Close, "Close")
             }
         }
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 290.dp)) {
-            items(media, key = { it.url }) { item ->
-                val checked = item.url in selectedUrls
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggle(item.url) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = rememberGlassInnerContainerColor(),
+            border = browserSheetInnerBorder(divider)
+        ) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 290.dp)) {
+                items(media, key = { it.url }) { item ->
+                    val checked = item.url in selectedUrls
+                    Column {
+                        Row(
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(if (checked) accent else Color.Transparent)
-                                .border(1.5.dp, if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clickable { onToggle(item.url) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (checked) {
-                                Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(if (checked) accent else Color.Transparent)
+                                    .border(1.5.dp, if (checked) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (checked) {
+                                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${item.extension} · ${item.kind}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            item.sizeBytes?.let { bytes ->
+                                Text(
+                                    formatBytes(bytes),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${item.extension} · ${item.kind}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        item.sizeBytes?.let { bytes ->
-                            Text(
-                                formatBytes(bytes),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        HorizontalDivider(modifier = Modifier.padding(start = 42.dp), color = divider)
                     }
-                    HorizontalDivider(modifier = Modifier.padding(start = 30.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 }
             }
         }
@@ -1872,14 +2132,16 @@ private fun TabsSheetContent(
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tabs, key = { it.id }) { tab ->
                 val selected = tab.id == activeTabId
+                val liquidGlass = LocalLiquidGlassEnabled.current
                 Surface(
                     onClick = { onSelect(tab.id) },
                     shape = RoundedCornerShape(16.dp),
-                    color = if (tab.incognito) Color(0xFF1F2329) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                    border = BorderStroke(
-                        if (selected) 1.4.dp else 0.85.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-                    )
+                    color = if (tab.incognito) {
+                        Color(0xFF1F2329).copy(alpha = if (liquidGlass) 0.78f else 1f)
+                    } else {
+                        rememberGlassInnerContainerColor()
+                    },
+                    border = rememberGlassCardBorderStroke(selected = selected)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1936,9 +2198,14 @@ private fun BrowserMenuSheetContent(
     host: String?,
     hostAllowlisted: Boolean,
     bookmarkCount: Int,
+    isBookmarked: Boolean,
+    onOpenBookmarkDialog: () -> Unit,
     onNewIncognito: () -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
     onToggleHostAllow: (String) -> Unit,
+    onOpenAdBlockFilters: () -> Unit,
+    activeFilterCount: Int,
+    activeRuleCount: Int,
     onToggleDesktop: (Boolean) -> Unit,
     onFindInPage: () -> Unit,
     onOpenBookmarks: () -> Unit,
@@ -1970,9 +2237,22 @@ private fun BrowserMenuSheetContent(
                 onClick = { onToggleHostAllow(host) }
             )
         }
+        MenuActionItem(
+            icon = Icons.Rounded.GppGood,
+            label = if (activeRuleCount > 0) "Manage filters ($activeFilterCount lists · $activeRuleCount)" else "Manage filters & lists",
+            onClick = onOpenAdBlockFilters
+        )
         MenuToggleItem(Icons.Rounded.DesktopWindows, "Desktop site", null, activeTab.desktopMode, onToggleDesktop)
         HorizontalDivider(color = divider)
         MenuActionItem(Icons.Rounded.VisibilityOff, "New incognito tab", onClick = onNewIncognito)
+        if (activeTab.url.isNotBlank()) {
+            MenuActionItem(
+                icon = if (isBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                label = if (isBookmarked) "Edit bookmark" else "Add bookmark",
+                tint = if (isBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                onClick = onOpenBookmarkDialog
+            )
+        }
         MenuActionItem(Icons.Rounded.Bookmarks, "Bookmarks ($bookmarkCount)", onClick = onOpenBookmarks)
         MenuActionItem(Icons.Rounded.History, "Browsing history", onClick = onOpenHistory)
         if (activeTab.url.isNotBlank()) {
@@ -1982,8 +2262,8 @@ private fun BrowserMenuSheetContent(
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f),
-                border = BorderStroke(0.75.dp, divider)
+                color = rememberGlassInnerContainerColor(),
+                border = browserSheetInnerBorder(divider)
             ) {
                 Row(
                     modifier = Modifier
@@ -2000,6 +2280,449 @@ private fun BrowserMenuSheetContent(
         }
         HorizontalDivider(color = divider)
         MenuActionItem(Icons.Rounded.DeleteOutline, "Clear browsing data", tint = Color(0xFFEF4444), onClick = onClearData)
+    }
+}
+
+@Composable
+private fun BookmarkEditorDialog(
+    url: String,
+    host: String?,
+    initialTitle: String,
+    initialFolderId: String?,
+    isEditing: Boolean,
+    folders: List<BookmarkFolder>,
+    incognito: Boolean,
+    liquidGlass: Boolean,
+    backdropSnapshot: FrostedBackdropSnapshot?,
+    onCreateFolder: (String) -> String?,
+    onSave: (title: String, folderId: String?) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
+    var title by remember(url, initialTitle) { mutableStateOf(initialTitle) }
+    var selectedFolderId by remember(url, initialFolderId) { mutableStateOf(initialFolderId) }
+    var dropdownExpanded by remember { mutableStateOf(false) }
+    var creatingFolder by remember { mutableStateOf(false) }
+    var newFolderDraft by remember { mutableStateOf("") }
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 440f)
+        )
+    }
+
+    val divider = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.10f)
+    val ink = MaterialTheme.colorScheme.onSurface
+    val mutedInk = MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = if (incognito) Color(0xFFE5E7EB) else MaterialTheme.colorScheme.primary
+    val accentFg = if (incognito) Color(0xFF111316) else MaterialTheme.colorScheme.onPrimary
+    val accentSoft = accent.copy(alpha = if (isDark) 0.18f else 0.14f)
+    val innerBg = rememberGlassInnerContainerColor()
+    val innerBorder = browserSheetInnerBorder(divider)
+    val modalShape = RoundedCornerShape(28.dp)
+    val modalTint = when {
+        incognito -> Color(0xFF14171D).copy(alpha = 0.68f)
+        isDark -> Color(0xFF14171D).copy(alpha = 0.66f)
+        else -> Color.White.copy(alpha = 0.64f)
+    }
+    val modalFallback = MaterialTheme.colorScheme.surfaceContainerHigh
+    val selectedFolder = selectedFolderId?.let { id -> folders.firstOrNull { it.id == id } }
+
+    fun submitNewFolder() {
+        val createdId = onCreateFolder(newFolderDraft) ?: return
+        selectedFolderId = createdId
+        newFolderDraft = ""
+        creatingFolder = false
+        dropdownExpanded = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = (if (isDark) 0.50f else 0.28f) * progress.value))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .graphicsLayer {
+                    alpha = progress.value
+                    val s = 0.94f + (0.06f * progress.value)
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(modalShape)
+        ) {
+            if (liquidGlass) {
+                FrostedGlassSurface(
+                    snapshot = backdropSnapshot,
+                    shape = modalShape,
+                    tint = modalTint,
+                    fallbackColor = modalFallback,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(modalFallback, modalShape)
+                        .border(BorderStroke(0.85.dp, divider), modalShape)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accentSoft)
+                            .border(0.85.dp, divider, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (isEditing) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (isEditing) "Edit bookmark" else "Add bookmark",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ink
+                        )
+                        Text(
+                            host ?: url,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mutedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, "Close", tint = ink.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(innerBg)
+                        .border(innerBorder, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        "Title",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mutedInk
+                    )
+                    DownlyPlainTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        placeholder = "Bookmark title",
+                        textStyle = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                        placeholderColor = mutedInk,
+                        cursorColor = accent,
+                        imeAction = ImeAction.Done,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Folder (optional)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = mutedInk
+                        )
+                        Text(
+                            if (selectedFolder != null) "Inside folder" else "Outside",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mutedInk
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (dropdownExpanded) accentSoft else innerBg)
+                            .border(
+                                if (dropdownExpanded) BorderStroke(1.dp, accent) else innerBorder,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable { dropdownExpanded = !dropdownExpanded }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (selectedFolder != null) {
+                            Icon(
+                                Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = if (dropdownExpanded) accent else ink.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            selectedFolder?.name ?: "No folder (outside on sheet)",
+                            color = if (dropdownExpanded) accent else ink,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            if (dropdownExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = if (dropdownExpanded) accent else mutedInk,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    if (dropdownExpanded) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = innerBg,
+                            border = innerBorder
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                BookmarkFolderOptionRow(
+                                    label = "No folder (outside on sheet)",
+                                    selected = selectedFolderId == null,
+                                    accent = accent,
+                                    accentSoft = accentSoft,
+                                    ink = ink,
+                                    showFolderIcon = false,
+                                    onClick = {
+                                        selectedFolderId = null
+                                        dropdownExpanded = false
+                                    }
+                                )
+                                folders.forEach { folder ->
+                                    HorizontalDivider(color = divider)
+                                    BookmarkFolderOptionRow(
+                                        label = folder.name,
+                                        selected = selectedFolderId == folder.id,
+                                        accent = accent,
+                                        accentSoft = accentSoft,
+                                        ink = ink,
+                                        showFolderIcon = true,
+                                        onClick = {
+                                            selectedFolderId = folder.id
+                                            dropdownExpanded = false
+                                        }
+                                    )
+                                }
+                                HorizontalDivider(color = divider)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { creatingFolder = !creatingFolder }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "+ New folder",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (creatingFolder) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DownlyPlainTextField(
+                            value = newFolderDraft,
+                            onValueChange = { newFolderDraft = it },
+                            placeholder = "Folder name",
+                            textStyle = TextStyle(color = ink, fontSize = 13.sp),
+                            placeholderColor = mutedInk,
+                            cursorColor = accent,
+                            imeAction = ImeAction.Done,
+                            onImeAction = ::submitNewFolder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(innerBg)
+                                .border(innerBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                        Surface(
+                            onClick = ::submitNewFolder,
+                            enabled = newFolderDraft.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = accent.copy(alpha = if (newFolderDraft.isNotBlank()) 1f else 0.45f)
+                        ) {
+                            Text(
+                                "Add",
+                                color = accentFg,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isEditing) {
+                        Surface(
+                            onClick = onRemove,
+                            modifier = Modifier.height(44.dp),
+                            shape = CircleShape,
+                            color = Color(0xFFEF4444).copy(alpha = 0.14f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Remove",
+                                    color = Color(0xFFEF4444),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            shape = CircleShape,
+                            color = innerBg,
+                            border = innerBorder
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "Cancel",
+                                    color = ink,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { onSave(title, selectedFolderId) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = CircleShape,
+                        color = accent
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                if (isEditing) "Update" else "Save",
+                                color = accentFg,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkFolderOptionRow(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    accentSoft: Color,
+    ink: Color,
+    showFolderIcon: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) accentSoft else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (showFolderIcon) {
+            Icon(
+                Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = if (selected) accent else ink.copy(alpha = 0.78f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) accent else ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
@@ -2090,6 +2813,9 @@ private fun getOrCreateWebView(
     onHistoryAdd: (title: String, url: String) -> Unit,
     onMediaFound: (DetectedMedia) -> Unit,
     onMagnet: (String) -> Unit,
+    onOpenNewTab: (String) -> Unit,
+    onResourceChecked: (AdBlockLogEntry) -> Unit,
+    onSubscribeList: (AdBlockSubscribeLink) -> Unit,
     onProbe: () -> Unit
 ): WebView = cache.getOrPut(tab.id) {
     WebView(context).apply {
@@ -2152,7 +2878,50 @@ private fun getOrCreateWebView(
                     onTabUpdate { copy(blockedCount = blockedCount + 1) }
                     return false
                 }
-                return false
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val anchorUrl = view?.hitTestResult?.let { hit ->
+                    if (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE) hit.extra else null
+                }
+                val handled = AtomicBoolean(false)
+                val tempWebView = WebView(context).apply {
+                    settings.javaScriptEnabled = false
+                    webViewClient = object : WebViewClient() {
+                        private fun handleUrl(popup: WebView?, rawUrl: String?): Boolean {
+                            val target = rawUrl.orEmpty()
+                            val action = BrowserAdBlocker.resolvePopupAction(
+                                targetUrl = target,
+                                pageUrl = view?.url,
+                                enabled = isAdBlockEnabled(),
+                                allowlistedHosts = allowlist(),
+                                anchorUrl = anchorUrl
+                            )
+                            if (action == BrowserAdBlocker.PopupAction.WAIT) return false
+                            if (!handled.compareAndSet(false, true)) return true
+                            popup?.post { popup.destroy() }
+                            when (action) {
+                                BrowserAdBlocker.PopupAction.MAGNET -> onMagnet(target)
+                                BrowserAdBlocker.PopupAction.BLOCK -> onTabUpdate { copy(blockedCount = blockedCount + 1) }
+                                BrowserAdBlocker.PopupAction.OPEN_TAB -> onOpenNewTab(target)
+                                BrowserAdBlocker.PopupAction.WAIT,
+                                BrowserAdBlocker.PopupAction.IGNORE -> Unit
+                            }
+                            return true
+                        }
+
+                        override fun shouldOverrideUrlLoading(popup: WebView?, request: WebResourceRequest?): Boolean =
+                            handleUrl(popup, request?.url?.toString())
+
+                        override fun onPageStarted(popup: WebView?, url: String?, favicon: Bitmap?) {
+                            handleUrl(popup, url)
+                        }
+                    }
+                    postDelayed({
+                        if (handled.compareAndSet(false, true)) destroy()
+                    }, 5_000L)
+                }
+                transport.webView = tempWebView
+                resultMsg.sendToTarget()
+                return true
             }
         }
 
@@ -2162,6 +2931,10 @@ private fun getOrCreateWebView(
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString().orEmpty()
+                AdBlockEngine.parseSubscribeLink(url)?.let { sub ->
+                    onSubscribeList(sub)
+                    return true
+                }
                 if (url.startsWith("magnet:?", ignoreCase = true)) {
                     onMagnet(url)
                     return true
@@ -2170,13 +2943,41 @@ private fun getOrCreateWebView(
                 return true
             }
 
+            private fun applyCosmeticAdFilter(view: WebView?, url: String?) {
+                if (isAdBlockEnabled() && !BrowserAdBlocker.isHostAllowlisted(url, allowlist())) {
+                    val js = BrowserAdBlocker.buildCosmeticJs(url)
+                    view?.evaluateJavascript(js, null)
+                }
+            }
+
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val reqUrl = request?.url?.toString().orEmpty()
-                if (BrowserAdBlocker.isBlocked(reqUrl, currentPageUrl, isAdBlockEnabled(), allowlist())) {
+                val accept = request?.requestHeaders?.get("Accept").orEmpty()
+                val isMainFrame = request?.isForMainFrame == true
+                val resourceType = AdBlockEngine.inferResourceType(reqUrl, accept, isMainFrame)
+                val match = BrowserAdBlocker.evaluateRequest(
+                    requestUrl = reqUrl,
+                    pageUrl = currentPageUrl,
+                    enabled = isAdBlockEnabled(),
+                    allowlistedHosts = allowlist(),
+                    resourceType = resourceType
+                )
+                if (reqUrl.startsWith("http://") || reqUrl.startsWith("https://")) {
+                    post {
+                        onResourceChecked(
+                            AdBlockLogEntry(
+                                url = reqUrl,
+                                decision = match.decision,
+                                resourceType = resourceType,
+                                matchedRule = match.matchedRule
+                            )
+                        )
+                    }
+                }
+                if (match.decision == AdBlockDecision.BLOCKED) {
                     post { onTabUpdate { copy(blockedCount = blockedCount + 1) } }
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
-                val accept = request?.requestHeaders?.get("Accept").orEmpty()
                 val hintMime = when {
                     accept.contains("mpegurl", ignoreCase = true) -> "application/vnd.apple.mpegurl"
                     accept.contains("dash+xml", ignoreCase = true) -> "application/dash+xml"
@@ -2191,6 +2992,7 @@ private fun getOrCreateWebView(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 if (!url.isNullOrBlank()) currentPageUrl = url
+                applyCosmeticAdFilter(view, url)
                 onTabUpdate {
                     copy(
                         url = url.orEmpty(),
@@ -2203,6 +3005,7 @@ private fun getOrCreateWebView(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (!url.isNullOrBlank()) currentPageUrl = url
+                applyCosmeticAdFilter(view, url)
                 onTabUpdate {
                     copy(
                         url = url.orEmpty(),
