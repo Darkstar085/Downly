@@ -727,9 +727,16 @@ fun DownloadCard(
                 val etaMatch = Regex("""ETA\s+\S+""", RegexOption.IGNORE_CASE).find(cleanedDetail)?.value
                 val speedMatch = Regex("""\d+(?:\.\d+)?\s*(?:B|KB|MB|GB)/s""", RegexOption.IGNORE_CASE).find(cleanedDetail)?.value
                 val leftText = when {
+                    record.status == DownloadStatus.QUEUED -> "Queued"
                     cleanedDetail.startsWith("[") && !cleanedDetail.contains("%") -> "Preparing download…"
                     speedMatch != null -> "${(record.progress * 100).toInt()}% · $speedMatch"
+                    record.progress <= 0f -> "Starting…"
                     else -> "${(record.progress * 100).toInt()}%"
+                }
+                val rightText = when {
+                    !etaMatch.isNullOrBlank() -> etaMatch
+                    record.status == DownloadStatus.QUEUED -> "Waiting in queue…"
+                    else -> null
                 }
                 val peerLabel = if (isTorrentRecord) {
                     com.sipun.downly.utils.parseTorrentDetailPeers(record.detail)
@@ -745,9 +752,9 @@ fun DownloadCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (!etaMatch.isNullOrBlank()) {
+                    if (!rightText.isNullOrBlank()) {
                         Text(
-                            etaMatch,
+                            rightText,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

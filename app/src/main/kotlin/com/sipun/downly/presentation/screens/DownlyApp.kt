@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -74,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,6 +83,7 @@ import coil.compose.AsyncImage
 import com.sipun.downly.R
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.activeDownloadCount
 import com.sipun.downly.presentation.theme.DownlyGlassBackdropBox
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyGlassIconButton
@@ -337,11 +340,33 @@ fun DownlyApp(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (state.tab == 0) {
-                                        DownlyGlassIconButton(onClick = { vm.setTab(1) }) {
-                                            Icon(
-                                                Icons.Rounded.History,
-                                                contentDescription = stringResource(R.string.download_history)
-                                            )
+                                        val activeCount = activeDownloadCount(state.history)
+                                        Box {
+                                            DownlyGlassIconButton(onClick = { vm.setTab(1) }) {
+                                                Icon(
+                                                    Icons.Rounded.History,
+                                                    contentDescription = stringResource(R.string.download_history)
+                                                )
+                                            }
+                                            if (activeCount > 0) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(top = 1.dp, end = 1.dp)
+                                                        .size(18.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        if (activeCount > 9) "9+" else activeCount.toString(),
+                                                        color = MaterialTheme.colorScheme.onPrimary,
+                                                        fontSize = 10.sp,
+                                                        lineHeight = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
                                         }
                                         DownlyGlassIconButton(onClick = { vm.setTab(2) }) {
                                             Icon(

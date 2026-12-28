@@ -13,8 +13,12 @@ import com.sipun.downly.core.notification.DownloadNotificationHelper
 import com.sipun.downly.data.DownloadRecord
 import com.sipun.downly.data.MediaMode
 import com.sipun.downly.presentation.DownlyViewModel
+import com.sipun.downly.presentation.MAX_CONCURRENT_DOWNLOADS
+import com.sipun.downly.presentation.QUEUED_DETAIL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -29,6 +33,10 @@ object DownloadWorkManager {
     private val completionListeners = CopyOnWriteArraySet<(String) -> Unit>()
     private val progressListeners = CopyOnWriteArraySet<(Int, Int, String) -> Unit>()
     private val pauseRequests = ConcurrentHashMap.newKeySet<String>()
+    private val downloadSlots = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+
+    suspend fun <T> withDownloadSlot(block: suspend () -> T): T =
+        downloadSlots.withPermit { block() }
 
     fun enqueue(context: Context, record: DownloadRecord) {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
@@ -113,35 +121,41 @@ class DownloadWorker(
             mode = mode,
             quality = inputData.getString(QUALITY_KEY).orEmpty()
         )
-        try {
-            setForeground(getForegroundInfo())
-        } catch (_: Exception) {
-        }
+        val notifId = id.hashCode()
+        DownloadWorkManager.notifyProgress(notifId, -1, QUEUED_DETAIL)
 
-        val viewModel = DownlyViewModel()
-        try {
-            viewModel.attach(
-                applicationContext,
-                observeDownloadCompletion = false,
-                markActiveFailed = false
-            )
-            var attempts = 0
-            while (!viewModel.state.value.initialized && attempts++ < 120) {
-                delay(500)
+        DownloadWorkManager.withDownloadSlot {
+            if (isStopped) return@withDownloadSlot Result.success()
+            try {
+                setForeground(getForegroundInfo())
+            } catch (_: Exception) {
             }
-            if (!viewModel.state.value.initialized) return@withContext Result.retry()
 
-            val finalStatus = viewModel.executeDownloadFromWorker(
-                record,
-                mode,
-                record.quality
-            )
-            viewModel.flushHistoryForWorker(id)
-            DownloadWorkManager.notifyFinished(id)
-            if (finalStatus == com.sipun.downly.data.DownloadStatus.FAILED) Result.failure()
-            else Result.success()
-        } finally {
-            viewModel.release()
+            val viewModel = DownlyViewModel()
+            try {
+                viewModel.attach(
+                    applicationContext,
+                    observeDownloadCompletion = false,
+                    markActiveFailed = false
+                )
+                var attempts = 0
+                while (!viewModel.state.value.initialized && attempts++ < 120) {
+                    delay(500)
+                }
+                if (!viewModel.state.value.initialized) return@withDownloadSlot Result.retry()
+
+                val finalStatus = viewModel.executeDownloadFromWorker(
+                    record,
+                    mode,
+                    record.quality
+                )
+                viewModel.flushHistoryForWorker(id)
+                DownloadWorkManager.notifyFinished(id)
+                if (finalStatus == com.sipun.downly.data.DownloadStatus.FAILED) Result.failure()
+                else Result.success()
+            } finally {
+                viewModel.release()
+            }
         }
     }
 }

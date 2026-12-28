@@ -103,14 +103,23 @@ class DownlyViewModel : ViewModel() {
         private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
         private val pausedIds = ConcurrentHashMap.newKeySet<String>()
         private val activeTorrentProcesses = ConcurrentHashMap<String, Process>()
+        private val runtimeInitLock = ReentrantLock()
+        @Volatile
+        private var runtimeInitialized = false
     }
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val fetchExecutor = Executors.newFixedThreadPool(4)
     private val quickWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val persistenceWorker = Executors.newSingleThreadExecutor()
     @Volatile
     private var lastHistoryPersistAt = 0L
+    @Volatile
+    private var latestFetchToken = 0L
+    @Volatile
+    private var workerDownloadId: String? = null
+    private var isWorkerInstance = false
     private val _state = MutableStateFlow(ScreenState())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
     private var appContext: Context? = null
@@ -135,6 +144,7 @@ class DownlyViewModel : ViewModel() {
     ) {
         if (appContext == null) {
             appContext = context.applicationContext
+            isWorkerInstance = !observeDownloadCompletion
             if (observeDownloadCompletion) {
                 unregisterWorkerListener = DownloadWorkManager.addCompletionListener { id ->
                     reloadRecordFromWorker(id)
@@ -145,6 +155,17 @@ class DownlyViewModel : ViewModel() {
                             _state.value.history.firstOrNull { it.id.hashCode() == notificationId }?.id
                                 ?: return@addProgressListener
                         setRecord(id) {
+                            if (status in setOf(
+                                    DownloadStatus.COMPLETE,
+                                    DownloadStatus.FAILED,
+                                    DownloadStatus.CANCELLED,
+                                    DownloadStatus.PAUSED
+                                )
+                            ) return@setRecord this
+                            val nextStatus = statusForWorkerProgress(percent, detail)
+                            if (nextStatus == DownloadStatus.QUEUED) {
+                                return@setRecord copy(status = DownloadStatus.QUEUED, detail = detail)
+                            }
                             val isTorrent = com.sipun.downly.utils.isMagnetLink(url) ||
                                 quality.startsWith("torrent:")
                             val nextProgress = if (isTorrent && percent >= 0) {
@@ -157,7 +178,7 @@ class DownlyViewModel : ViewModel() {
                             }
                             val nextDetail = if (percent >= 0 || !detail.contains("Downloading…")) detail else this.detail
                             copy(
-                                status = DownloadStatus.DOWNLOADING,
+                                status = nextStatus,
                                 progress = nextProgress,
                                 detail = nextDetail
                             )
@@ -218,7 +239,17 @@ class DownlyViewModel : ViewModel() {
         initialize()
     }
 
-    fun setUrl(value: String) = mutate { copy(url = value, preview = null, message = "") }
+    fun setUrl(value: String) {
+        latestFetchToken++
+        mutate {
+            copy(
+                url = value,
+                preview = null,
+                busy = if (initialized) false else busy,
+                message = ""
+            )
+        }
+    }
     fun setMode(value: MediaMode) = mutate {
         val location = when (value) {
             MediaMode.VIDEO -> "Downloads/Downly/Videos"
@@ -415,54 +446,63 @@ class DownlyViewModel : ViewModel() {
                 return@execute
             }
             try {
-                mutate { copy(message = "Downloading Libraries archive…", libraryProgress = null) }
-                val runtimeDir = RuntimeBundleInstaller.ensureInstalled(context) { progress ->
-                    mutate { copy(libraryProgress = progress) }
-                }
-                RuntimeLibraryDirectoryConfiguration.configure(runtimeDir)
-                val baseDir = File(context.noBackupFilesDir, "youtubedl-android")
-                val packagesDir = File(baseDir, "packages")
+                runtimeInitLock.withLock {
+                    val baseDir = File(context.noBackupFilesDir, "youtubedl-android")
+                    val packagesDir = File(baseDir, "packages")
+                    val alreadyReady = runtimeInitialized &&
+                        File(packagesDir, "python/usr/lib").isDirectory &&
+                        File(packagesDir, "ffmpeg/usr/lib").isDirectory &&
+                        File(packagesDir, "aria2c/usr/lib").isDirectory
+                    if (!alreadyReady) {
+                        mutate { copy(message = "Downloading Libraries archive…", libraryProgress = null) }
+                        val runtimeDir = RuntimeBundleInstaller.ensureInstalled(context) { progress ->
+                            mutate { copy(libraryProgress = progress) }
+                        }
+                        RuntimeLibraryDirectoryConfiguration.configure(runtimeDir)
 
-                installRuntimeArchiveIfNeeded(
-                    context = context,
-                    archive = File(runtimeDir, "libpython.zip.so"),
-                    targetDir = File(packagesDir, "python"),
-                    prefsKey = "pythonLibVersion",
-                    isInstalledValid = { dir ->
-                        File(dir, "usr/lib").listFiles()?.any {
-                            it.isDirectory && it.name.matches(Regex("python3\\.\\d+")) &&
-                                File(it, "encodings/__init__.py").isFile
-                        } == true
-                    },
-                    invalidMessage = "Python runtime archive is missing its standard library"
-                )
-                installRuntimeArchiveIfNeeded(
-                    context = context,
-                    archive = File(runtimeDir, "libffmpeg.zip.so"),
-                    targetDir = File(packagesDir, "ffmpeg"),
-                    prefsKey = "ffmpegLibVersion",
-                    isInstalledValid = { dir ->
-                        File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
-                    },
-                    invalidMessage = "FFmpeg archive contains no runtime libraries"
-                )
-                installRuntimeArchiveIfNeeded(
-                    context = context,
-                    archive = File(runtimeDir, "libaria2c.zip.so"),
-                    targetDir = File(packagesDir, "aria2c"),
-                    prefsKey = "aria2cLibVersion",
-                    isInstalledValid = { dir ->
-                        File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
-                    },
-                    invalidMessage = "aria2 archive contains no runtime libraries"
-                )
+                        installRuntimeArchiveIfNeeded(
+                            context = context,
+                            archive = File(runtimeDir, "libpython.zip.so"),
+                            targetDir = File(packagesDir, "python"),
+                            prefsKey = "pythonLibVersion",
+                            isInstalledValid = { dir ->
+                                File(dir, "usr/lib").listFiles()?.any {
+                                    it.isDirectory && it.name.matches(Regex("python3\\.\\d+")) &&
+                                        File(it, "encodings/__init__.py").isFile
+                                } == true
+                            },
+                            invalidMessage = "Python runtime archive is missing its standard library"
+                        )
+                        installRuntimeArchiveIfNeeded(
+                            context = context,
+                            archive = File(runtimeDir, "libffmpeg.zip.so"),
+                            targetDir = File(packagesDir, "ffmpeg"),
+                            prefsKey = "ffmpegLibVersion",
+                            isInstalledValid = { dir ->
+                                File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
+                            },
+                            invalidMessage = "FFmpeg archive contains no runtime libraries"
+                        )
+                        installRuntimeArchiveIfNeeded(
+                            context = context,
+                            archive = File(runtimeDir, "libaria2c.zip.so"),
+                            targetDir = File(packagesDir, "aria2c"),
+                            prefsKey = "aria2cLibVersion",
+                            isInstalledValid = { dir ->
+                                File(dir, "usr/lib").let { it.isDirectory && it.list()?.isEmpty() == false }
+                            },
+                            invalidMessage = "aria2 archive contains no runtime libraries"
+                        )
 
-                com.sipun.ffmpeg.FFmpeg.init(context)
-                try {
-                    com.sipun.aria2c.Aria2c.init(context)
-                } catch (_: Exception) {
+                        com.sipun.ffmpeg.FFmpeg.init(context)
+                        try {
+                            com.sipun.aria2c.Aria2c.init(context)
+                        } catch (_: Exception) {
+                        }
+                        YoutubeDL.init(context)
+                        runtimeInitialized = true
+                    }
                 }
-                YoutubeDL.init(context)
                 initializationLock.withLock {
                     initializationComplete = true
                     initializationInFlight = false
@@ -497,7 +537,7 @@ class DownlyViewModel : ViewModel() {
         val rawUrl = current.url.trim()
         val url = com.sipun.downly.utils.normalizeUrl(rawUrl)
         if (!isValidUrl(url)) {
-            mutate { copy(message = "Paste a valid http/https URL first.") }
+            mutate { copy(message = "Paste a valid http/https URL or magnet link.") }
             return
         }
         mutate { copy(url = url) }
@@ -506,6 +546,7 @@ class DownlyViewModel : ViewModel() {
             mutate { copy(message = "Downloader is starting. Please tap Fetch info again shortly.") }
             return
         }
+        val fetchToken = ++latestFetchToken
         if (com.sipun.downly.utils.isMagnetLink(url)) {
             val torrentName = com.sipun.downly.utils.parseMagnetDisplayName(url)
             val preview = MediaPreview(
@@ -530,12 +571,12 @@ class DownlyViewModel : ViewModel() {
                 )
             }
             appContext?.let { ctx ->
-                worker.execute {
+                fetchExecutor.execute {
                     val meta = com.sipun.downly.utils.fetchTorrentMetadata(
                         context = ctx,
                         magnet = url,
                         onPeersUpdate = { seeds, peers ->
-                            if (_state.value.preview?.url == url) {
+                            if (fetchToken == latestFetchToken && _state.value.preview?.url == url) {
                                 mutate {
                                     copy(
                                         preview = this.preview?.copy(
@@ -547,7 +588,8 @@ class DownlyViewModel : ViewModel() {
                             }
                         }
                     )
-                    if (meta.files.isNotEmpty() && _state.value.preview?.url == url) {
+                    if (fetchToken != latestFetchToken || _state.value.preview?.url != url) return@execute
+                    if (meta.files.isNotEmpty()) {
                         val totalBytes = meta.files.sumOf { it.sizeBytes }.takeIf { it > 0L }
                         mutate {
                             copy(
@@ -561,7 +603,7 @@ class DownlyViewModel : ViewModel() {
                                 message = "Magnet ready"
                             )
                         }
-                    } else if (_state.value.preview?.url == url) {
+                    } else {
                         mutate {
                             copy(
                                 preview = this.preview?.copy(
@@ -583,12 +625,14 @@ class DownlyViewModel : ViewModel() {
                 preview = null
             )
         }
-        worker.execute {
+        fetchExecutor.execute {
             try {
                 val directProbe = com.sipun.downly.utils.probeDirectFile(url)
+                if (fetchToken != latestFetchToken) return@execute
                 if (directProbe != null) {
                     val preview = directProbe.toPreview(url)
                     mutate {
+                        if (fetchToken != latestFetchToken) return@mutate this
                         copy(
                             busy = false,
                             preview = preview,
@@ -602,6 +646,7 @@ class DownlyViewModel : ViewModel() {
                 }
 
                 val info: VideoInfo = YoutubeDL.getInfo(url)
+                if (fetchToken != latestFetchToken) return@execute
                 val mediaOptions = buildMediaOptions(info.formats.orEmpty(), info.duration)
                 val preview = MediaPreview(
                     title = info.title?.takeIf { it.isNotBlank() } ?: url,
@@ -622,6 +667,7 @@ class DownlyViewModel : ViewModel() {
                 val location =
                     if (nextMode == MediaMode.AUDIO) "Downloads/Downly/Music" else "Downloads/Downly/Videos"
                 mutate {
+                    if (fetchToken != latestFetchToken) return@mutate this
                     copy(
                         busy = false,
                         preview = preview,
@@ -635,10 +681,13 @@ class DownlyViewModel : ViewModel() {
                     )
                 }
             } catch (error: Exception) {
+                if (fetchToken != latestFetchToken) return@execute
                 val fallbackProbe = com.sipun.downly.utils.probeDirectFile(url)
+                if (fetchToken != latestFetchToken) return@execute
                 if (fallbackProbe != null) {
                     val preview = fallbackProbe.toPreview(url)
                     mutate {
+                        if (fetchToken != latestFetchToken) return@mutate this
                         copy(
                             busy = false,
                             preview = preview,
@@ -649,7 +698,10 @@ class DownlyViewModel : ViewModel() {
                         )
                     }
                 } else {
-                    mutate { copy(busy = false, message = friendlyError(error)) }
+                    mutate {
+                        if (fetchToken != latestFetchToken) return@mutate this
+                        copy(busy = false, message = friendlyError(error))
+                    }
                 }
             }
         }
@@ -849,15 +901,18 @@ class DownlyViewModel : ViewModel() {
         record: DownloadRecord,
         mode: MediaMode,
         quality: String
-    ): DownloadStatus = executeDownload(
-        record,
-        mode,
-        quality,
-        com.sipun.downly.utils.resolveEffectiveSettings(
-            _state.value.downloadSettings,
-            _state.value.mediaDefaults
+    ): DownloadStatus {
+        workerDownloadId = record.id
+        return executeDownload(
+            record,
+            mode,
+            quality,
+            com.sipun.downly.utils.resolveEffectiveSettings(
+                _state.value.downloadSettings,
+                _state.value.mediaDefaults
+            )
         )
-    )
+    }
 
     fun flushHistoryForWorker(id: String) {
         val latch = java.util.concurrent.CountDownLatch(1)
@@ -1820,8 +1875,9 @@ class DownlyViewModel : ViewModel() {
             pausedIds.add(record.id)
             appContext?.let { DownloadNotificationHelper.showPaused(it, record.id.hashCode(), record.title, record.id) }
             setRecord(record.id) { copy(status = DownloadStatus.PAUSED, detail = "Pausing…") }
-            activeTorrentProcesses.remove(record.id)?.destroy()
-            if (!YoutubeDL.destroyProcessById(record.id)) {
+            val killedTorrent = activeTorrentProcesses.remove(record.id)?.also { it.destroy() } != null
+            val killedYtdl = YoutubeDL.destroyProcessById(record.id)
+            if (!killedTorrent && !killedYtdl) {
                 pausedIds.remove(record.id)
                 setRecord(record.id) {
                     copy(
@@ -2014,8 +2070,16 @@ class DownlyViewModel : ViewModel() {
         lastHistoryPersistAt = now
         val filtered = filterCancelled(snapshot)
         try {
-            persistenceWorker.execute {
-                HistoryStore.writeHistory(context, filtered, commit = true)
+            if (isWorkerInstance) {
+                val id = workerDownloadId ?: return
+                val workerRecord = filtered.firstOrNull { it.id == id }
+                persistenceWorker.execute {
+                    HistoryStore.mergeWorkerRecord(context, id, workerRecord)
+                }
+            } else {
+                persistenceWorker.execute {
+                    HistoryStore.writeHistory(context, filtered, commit = true)
+                }
             }
         } catch (_: Exception) {
         }
@@ -2028,7 +2092,14 @@ class DownlyViewModel : ViewModel() {
         val filtered = filterCancelled(snapshot)
         val submitted = runCatching {
             persistenceWorker.execute {
-                HistoryStore.writeHistory(context, filtered, commit = true)
+                if (isWorkerInstance) {
+                    val id = workerDownloadId
+                    if (id != null) {
+                        HistoryStore.mergeWorkerRecord(context, id, filtered.firstOrNull { it.id == id })
+                    }
+                } else {
+                    HistoryStore.writeHistory(context, filtered, commit = true)
+                }
                 saved.countDown()
             }
         }.isSuccess
@@ -2115,6 +2186,7 @@ class DownlyViewModel : ViewModel() {
             }
         }
         worker.shutdownNow()
+        fetchExecutor.shutdownNow()
         quickWorker.shutdownNow()
         persistenceWorker.shutdown()
     }
