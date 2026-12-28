@@ -1899,7 +1899,10 @@ private fun AdvancedDownloadSettingsSheetContent(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = {
-                        runCatching { java.io.File(thumbContext.filesDir, "custom_cover.jpg").delete() }
+                        try {
+                            java.io.File(thumbContext.filesDir, "custom_cover.jpg").delete()
+                        } catch (_: Exception) {
+                        }
                         onSettingsChange(
                             settings.copy(
                                 customThumbnailSource = "DEFAULT",

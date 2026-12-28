@@ -1,10 +1,18 @@
 package com.sipun.downly.presentation.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +69,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -286,8 +305,8 @@ fun rememberGlassOverlayTint(): Color {
     val highContrastDark = LocalIsHighContrastDarkTheme.current
     return when {
         isDark && highContrastDark -> Color(0x8812161E)
-        isDark -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.44f)
-        else -> Color.White.copy(alpha = 0.34f)
+        isDark -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+        else -> Color.White.copy(alpha = 0.62f)
     }
 }
 
@@ -454,6 +473,8 @@ fun DownlyGlassBottomSheetOverlay(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    useBackdropBlur: Boolean = true,
+    backdropSnapshot: FrostedBackdropSnapshot? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (isDownlyGlassActive()) {
@@ -468,11 +489,21 @@ fun DownlyGlassBottomSheetOverlay(
             val glassTint = rememberGlassOverlayTint()
             val glassBorder = BorderStroke(0.85.dp, rememberGlassOverlayBorderColor())
             val sheetShape = RoundedCornerShape(30.dp)
+            val solidSheetColor = if (isDark) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)
+            } else {
+                Color.White.copy(alpha = 0.97f)
+            }
+            val frostedTint = if (isDark) {
+                Color(0xFF14171D).copy(alpha = 0.78f)
+            } else {
+                Color.White.copy(alpha = 0.72f)
+            }
 
             LaunchedEffect(Unit) {
                 progress.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
                 )
             }
 
@@ -482,7 +513,7 @@ fun DownlyGlassBottomSheetOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = (if (isDark) 0.44f else 0.22f) * progress.value))
+                        .background(Color.Black.copy(alpha = (if (isDark) 0.44f else 0.24f) * progress.value))
                         .clickable(
                             interactionSource = noOpInteraction,
                             indication = null,
@@ -500,21 +531,38 @@ fun DownlyGlassBottomSheetOverlay(
                         .padding(horizontal = 8.dp, vertical = 8.dp)
                         .then(modifier)
                         .graphicsLayer {
-                            alpha = progress.value
-                            translationY = ((1f - progress.value) * 160f) + dragOffset.value
+                            translationY = ((1f - progress.value) * 260f) + dragOffset.value
                         }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .downlyGlassSurface(
-                                shape = sheetShape,
-                                tint = glassTint,
-                                blurRadius = 18.dp,
-                                fallbackBackground = containerColor
-                            )
-                            .border(glassBorder, sheetShape)
-                    )
+                    if (backdropSnapshot != null) {
+                        FrostedGlassSurface(
+                            snapshot = backdropSnapshot,
+                            shape = sheetShape,
+                            tint = frostedTint,
+                            fallbackColor = solidSheetColor,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .let { mod ->
+                                    if (useBackdropBlur) {
+                                        mod.downlyGlassSurface(
+                                            shape = sheetShape,
+                                            tint = glassTint,
+                                            blurRadius = 18.dp,
+                                            fallbackBackground = containerColor
+                                        )
+                                    } else {
+                                        mod
+                                            .clip(sheetShape)
+                                            .background(solidSheetColor, sheetShape)
+                                    }
+                                }
+                                .border(glassBorder, sheetShape)
+                        )
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -587,5 +635,173 @@ fun DownlyGlassBottomSheetOverlay(
             },
             content = content
         )
+    }
+}
+
+data class FrostedBackdropSnapshot(
+    val image: ImageBitmap,
+    val rootWidth: Int,
+    val rootHeight: Int
+)
+
+@Composable
+fun FrostedGlassSurface(
+    snapshot: FrostedBackdropSnapshot?,
+    shape: Shape,
+    tint: Color,
+    fallbackColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.90f)
+    val sheenColors = if (isDark) {
+        listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.01f), Color.White.copy(alpha = 0.03f))
+    } else {
+        listOf(Color.White.copy(alpha = 0.48f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.24f))
+    }
+    var originInWindow by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { originInWindow = it.positionInWindow() }
+            .clip(shape)
+    ) {
+        if (snapshot != null && snapshot.rootWidth > 0 && snapshot.rootHeight > 0) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawImage(
+                    image = snapshot.image,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(snapshot.image.width, snapshot.image.height),
+                    dstOffset = IntOffset(-originInWindow.x.roundToInt(), -originInWindow.y.roundToInt()),
+                    dstSize = IntSize(snapshot.rootWidth, snapshot.rootHeight)
+                )
+                drawRect(color = tint)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = sheenColors,
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(fallbackColor)
+                    .background(
+                        Brush.linearGradient(
+                            colors = sheenColors.map { it.copy(alpha = it.alpha * 0.5f) }
+                        )
+                    )
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(BorderStroke(0.85.dp, rimColor), shape)
+        )
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+fun captureFrostedBackdrop(
+    context: Context,
+    downscale: Int = 6,
+    blurRadius: Int = 6,
+    onReady: (FrostedBackdropSnapshot?) -> Unit
+) {
+    val window = context.findActivity()?.window ?: run {
+        onReady(null)
+        return
+    }
+    val decor = window.decorView
+    val rootW = decor.width
+    val rootH = decor.height
+    if (rootW <= 0 || rootH <= 0) {
+        onReady(null)
+        return
+    }
+    val sw = (rootW / downscale).coerceAtLeast(96)
+    val sh = ((sw.toLong() * rootH) / rootW).toInt().coerceAtLeast(96)
+    val bitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+    val mainHandler = Handler(Looper.getMainLooper())
+    val started = runCatching {
+        PixelCopy.request(window, bitmap, { result ->
+            if (result != PixelCopy.SUCCESS) {
+                bitmap.recycle()
+                mainHandler.post { onReady(null) }
+                return@request
+            }
+            Thread {
+                val out = runCatching {
+                    val pixels = IntArray(sw * sh)
+                    bitmap.getPixels(pixels, 0, sw, 0, 0, sw, sh)
+                    boxBlurArgb(pixels, sw, sh, blurRadius)
+                    bitmap.setPixels(pixels, 0, sw, 0, 0, sw, sh)
+                    FrostedBackdropSnapshot(bitmap.asImageBitmap(), rootW, rootH)
+                }.onFailure { bitmap.recycle() }.getOrNull()
+                mainHandler.post { onReady(out) }
+            }.start()
+        }, mainHandler)
+    }
+    if (started.isFailure) {
+        bitmap.recycle()
+        onReady(null)
+    }
+}
+
+internal fun boxBlurArgb(pixels: IntArray, width: Int, height: Int, radius: Int) {
+    if (width <= 0 || height <= 0 || radius <= 0 || pixels.size < width * height) return
+    val tmp = IntArray(width * height)
+    val div = radius * 2 + 1
+    repeat(2) {
+        for (y in 0 until height) {
+            val row = y * width
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (dx in -radius..radius) {
+                val c = pixels[row + dx.coerceIn(0, width - 1)]
+                rSum += (c ushr 16) and 0xFF
+                gSum += (c ushr 8) and 0xFF
+                bSum += c and 0xFF
+            }
+            for (x in 0 until width) {
+                tmp[row + x] = (0xFF shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                val outIdx = row + (x - radius).coerceIn(0, width - 1)
+                val inIdx = row + (x + radius + 1).coerceIn(0, width - 1)
+                val pOut = pixels[outIdx]
+                val pIn = pixels[inIdx]
+                rSum += ((pIn ushr 16) and 0xFF) - ((pOut ushr 16) and 0xFF)
+                gSum += ((pIn ushr 8) and 0xFF) - ((pOut ushr 8) and 0xFF)
+                bSum += (pIn and 0xFF) - (pOut and 0xFF)
+            }
+        }
+        for (x in 0 until width) {
+            var rSum = 0
+            var gSum = 0
+            var bSum = 0
+            for (dy in -radius..radius) {
+                val c = tmp[dy.coerceIn(0, height - 1) * width + x]
+                rSum += (c ushr 16) and 0xFF
+                gSum += (c ushr 8) and 0xFF
+                bSum += c and 0xFF
+            }
+            for (y in 0 until height) {
+                pixels[y * width + x] = (0xFF shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+                val outIdx = (y - radius).coerceIn(0, height - 1) * width + x
+                val inIdx = (y + radius + 1).coerceIn(0, height - 1) * width + x
+                val pOut = tmp[outIdx]
+                val pIn = tmp[inIdx]
+                rSum += ((pIn ushr 16) and 0xFF) - ((pOut ushr 16) and 0xFF)
+                gSum += ((pIn ushr 8) and 0xFF) - ((pOut ushr 8) and 0xFF)
+                bSum += (pIn and 0xFF) - (pOut and 0xFF)
+            }
+        }
     }
 }

@@ -53,7 +53,12 @@ object BrowserMediaSniffer {
             !trimmed.startsWith('.') &&
             !trimmed.endsWith('.')
         if (looksLikeDomain) return "https://$trimmed"
-        return "https://duckduckgo.com/?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+        return "https://www.google.com/search?q=${URLEncoder.encode(trimmed, "UTF-8")}"
+    }
+
+    fun faviconUrlFor(url: String): String? {
+        val host = BrowserAdBlocker.extractHost(url) ?: return null
+        return "https://www.google.com/s2/favicons?domain=$host&sz=128"
     }
 
     fun inspectUrl(

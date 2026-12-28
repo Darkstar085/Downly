@@ -4,10 +4,18 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 @Serializable
+data class BookmarkFolder(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 data class BrowserBookmark(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val url: String,
+    val folderId: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

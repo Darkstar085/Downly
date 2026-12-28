@@ -18,90 +18,124 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FindInPage
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.sipun.downly.browser.BookmarkFolder
 import com.sipun.downly.browser.BrowserAdBlocker
 import com.sipun.downly.browser.BrowserBookmark
 import com.sipun.downly.browser.BrowserHistoryEntry
@@ -112,12 +146,19 @@ import com.sipun.downly.browser.DetectedMedia
 import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassBottomSheetOverlay
 import com.sipun.downly.presentation.theme.DownlySwitch
+import com.sipun.downly.presentation.theme.FrostedBackdropSnapshot
+import com.sipun.downly.presentation.theme.FrostedGlassSurface
+import com.sipun.downly.presentation.theme.captureFrostedBackdrop
+import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
 import com.sipun.downly.presentation.theme.downlyCardBorder
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.sipun.downly.utils.formatBytes
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val DESKTOP_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -142,10 +183,13 @@ private const val DOM_MEDIA_PROBE_JS = """
 enum class BrowserSheet {
     NONE,
     MEDIA,
-    BOOKMARKS,
-    HISTORY,
     TABS,
     MENU
+}
+
+private enum class EdgeDrawerTab {
+    BOOKMARKS,
+    HISTORY
 }
 
 @Composable
@@ -158,21 +202,36 @@ fun BrowserScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     var tabs by remember {
         mutableStateOf(listOf(BrowserTab(url = initialUrl, title = if (initialUrl.isBlank()) "New tab" else initialUrl)))
     }
     var activeTabId by remember { mutableStateOf(tabs.first().id) }
     var bookmarks by remember { mutableStateOf(BrowserStore.readBookmarks(context)) }
+    var folders by remember { mutableStateOf(BrowserStore.readFolders(context)) }
     var history by remember { mutableStateOf(BrowserStore.readHistory(context)) }
     var adBlockEnabled by remember { mutableStateOf(BrowserStore.readAdBlockEnabled(context)) }
     var allowlist by remember { mutableStateOf(BrowserStore.readAllowlist(context)) }
     var activeSheet by remember { mutableStateOf(BrowserSheet.NONE) }
     var editingUrl by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
+    var homeQuery by remember { mutableStateOf("") }
     var findVisible by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
-    var searchFilter by remember { mutableStateOf("") }
+    var drawerTab by remember { mutableStateOf(EdgeDrawerTab.BOOKMARKS) }
+    var drawerFolderId by remember { mutableStateOf<String?>(null) }
+    var drawerSearchOpen by remember { mutableStateOf(false) }
+    var drawerSearch by remember { mutableStateOf("") }
+    var drawerSortAsc by remember { mutableStateOf(false) }
+    var addingFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var renamingFolder by remember { mutableStateOf<BookmarkFolder?>(null) }
+    var renameFolderName by remember { mutableStateOf("") }
     var selectedMediaUrls by remember { mutableStateOf(setOf<String>()) }
+    var backdropSnapshot by remember { mutableStateOf<FrostedBackdropSnapshot?>(null) }
+    var snapshotInFlight by remember { mutableStateOf(false) }
+    val drawerProgress = remember { Animatable(0f) }
 
     val webViews = remember { mutableMapOf<String, WebView>() }
     val activeTab = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
@@ -190,6 +249,75 @@ fun BrowserScreen(
     val mutedInk = if (incognito) Color(0xFF98A2AD) else MaterialTheme.colorScheme.onSurfaceVariant
     val pillBg = if (incognito) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     val dividerColor = if (incognito) Color.White.copy(alpha = 0.09f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+
+    val isDark = LocalGlassDarkTheme.current ?: isSystemInDarkTheme()
+    val drawerSurface = when {
+        incognito -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.80f else 0.98f)
+        isDark -> Color(0xFF14171D).copy(alpha = if (liquidGlass) 0.78f else 0.98f)
+        else -> Color.White.copy(alpha = if (liquidGlass) 0.72f else 0.98f)
+    }
+    val drawerFallback = when {
+        incognito -> Color(0xFF1E2228).copy(alpha = if (liquidGlass) 0.90f else 0.98f)
+        isDark -> Color(0xFF1E2127).copy(alpha = if (liquidGlass) 0.90f else 0.98f)
+        else -> Color.White.copy(alpha = if (liquidGlass) 0.90f else 0.98f)
+    }
+    val drawerSettleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
+
+    fun captureSnapshotIfNeeded(force: Boolean = false, after: (() -> Unit)? = null) {
+        if (!liquidGlass || (!force && (backdropSnapshot != null || snapshotInFlight))) {
+            after?.invoke()
+            return
+        }
+        snapshotInFlight = true
+        captureFrostedBackdrop(context) { snap ->
+            snapshotInFlight = false
+            backdropSnapshot = snap
+            after?.invoke()
+        }
+    }
+
+    fun openSheet(sheet: BrowserSheet) {
+        if (liquidGlass) {
+            captureSnapshotIfNeeded(force = true) { activeSheet = sheet }
+        } else {
+            activeSheet = sheet
+        }
+    }
+
+    fun openDrawer(targetTab: EdgeDrawerTab = EdgeDrawerTab.BOOKMARKS) {
+        val fromMenu = activeSheet != BrowserSheet.NONE
+        activeSheet = BrowserSheet.NONE
+        drawerTab = targetTab
+        if (liquidGlass && !fromMenu) {
+            captureSnapshotIfNeeded(force = true) {
+                scope.launch { drawerProgress.animateTo(1f, drawerSettleSpec) }
+            }
+        } else {
+            scope.launch { drawerProgress.animateTo(1f, drawerSettleSpec) }
+        }
+    }
+
+    fun closeDrawer() {
+        addingFolder = false
+        renamingFolder = null
+        scope.launch {
+            drawerProgress.animateTo(0f, drawerSettleSpec)
+            if (activeSheet == BrowserSheet.NONE) backdropSnapshot = null
+        }
+    }
+
+    fun settleDrawer(openingBias: Boolean) {
+        val threshold = if (openingBias) 0.22f else 0.78f
+        val target = if (drawerProgress.value >= threshold) 1f else 0f
+        if (target == 0f) {
+            addingFolder = false
+            renamingFolder = null
+        }
+        scope.launch {
+            drawerProgress.animateTo(target, drawerSettleSpec)
+            if (target == 0f && activeSheet == BrowserSheet.NONE) backdropSnapshot = null
+        }
+    }
 
     fun updateTab(id: String, transform: BrowserTab.() -> BrowserTab) {
         tabs = tabs.map { if (it.id == id) it.transform() else it }
@@ -209,6 +337,7 @@ fun BrowserScreen(
             return
         }
         editingUrl = false
+        homeQuery = ""
         updateTab(tabId) { copy(url = resolved, loading = true, progress = 10, detectedMedia = emptyList(), blockedCount = 0) }
         webViews[tabId]?.loadUrl(resolved)
     }
@@ -218,7 +347,7 @@ fun BrowserScreen(
         val tabTitle = tabs.firstOrNull { it.id == tabId }?.title.orEmpty()
         wv.evaluateJavascript(DOM_MEDIA_PROBE_JS) { raw ->
             val clean = raw?.takeIf { it.length >= 2 } ?: return@evaluateJavascript
-            runCatching {
+            try {
                 val unquoted = if (clean.startsWith("\"") && clean.endsWith("\"")) {
                     JSONArray("[$clean]").getString(0)
                 } else clean
@@ -232,6 +361,7 @@ fun BrowserScreen(
                     )
                     if (candidate != null) recordMedia(tabId, candidate)
                 }
+            } catch (_: Exception) {
             }
         }
     }
@@ -240,6 +370,30 @@ fun BrowserScreen(
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
+    }
+
+    fun goHome() {
+        webViews.remove(activeTab.id)?.apply {
+            stopLoading()
+            destroy()
+        }
+        editingUrl = false
+        urlInput = ""
+        homeQuery = ""
+        findVisible = false
+        findQuery = ""
+        updateTab(activeTab.id) {
+            copy(
+                url = "",
+                title = if (incognito) "Private tab" else "New tab",
+                loading = false,
+                progress = 0,
+                canGoBack = false,
+                canGoForward = false,
+                blockedCount = 0,
+                detectedMedia = emptyList()
+            )
+        }
     }
 
     fun closeTab(id: String) {
@@ -301,6 +455,8 @@ fun BrowserScreen(
 
     BackHandler {
         when {
+            drawerProgress.value > 0.05f && drawerFolderId != null && drawerTab == EdgeDrawerTab.BOOKMARKS -> drawerFolderId = null
+            drawerProgress.value > 0.05f -> closeDrawer()
             activeSheet != BrowserSheet.NONE -> activeSheet = BrowserSheet.NONE
             editingUrl -> editingUrl = false
             findVisible -> {
@@ -317,7 +473,7 @@ fun BrowserScreen(
     val currentHost = BrowserAdBlocker.extractHost(activeTab.url)
     val hostAllowlisted = BrowserAdBlocker.isHostAllowlisted(activeTab.url, allowlist)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(pageBg)
@@ -325,6 +481,30 @@ fun BrowserScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        val drawerWidthDp = maxWidth * 0.79f
+        val drawerWidthPx = with(density) { drawerWidthDp.toPx() }.coerceAtLeast(1f)
+        val dragModifier = Modifier.pointerInput(drawerWidthPx) {
+            var openingBias = true
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    openingBias = drawerProgress.value < 0.5f
+                    if (openingBias && drawerProgress.value <= 0.001f) {
+                        captureSnapshotIfNeeded(force = true)
+                    }
+                    activeSheet = BrowserSheet.NONE
+                },
+                onDragEnd = { settleDrawer(openingBias) },
+                onDragCancel = { settleDrawer(openingBias) },
+                onHorizontalDrag = { change, dragAmount ->
+                    if (dragAmount < 0f || drawerProgress.value > 0f) {
+                        change.consume()
+                        val next = (drawerProgress.value - dragAmount / drawerWidthPx).coerceIn(0f, 1f)
+                        scope.launch { drawerProgress.snapTo(next) }
+                    }
+                }
+            )
+        }
+
         Column(modifier = Modifier.fillMaxSize()) {
             if (activeTab.loading && activeTab.progress in 1..99) {
                 LinearProgressIndicator(
@@ -351,13 +531,15 @@ fun BrowserScreen(
                         incognito = incognito,
                         adBlockEnabled = adBlockEnabled,
                         blockedCount = activeTab.blockedCount,
-                        bookmarks = bookmarks,
+                        searchQuery = homeQuery,
+                        onSearchQueryChange = { homeQuery = it },
+                        onSubmitSearch = { navigate(activeTab.id, homeQuery) },
                         ink = ink,
                         mutedInk = mutedInk,
                         accent = accent,
+                        accentFg = accentFg,
                         pillBg = pillBg,
                         dividerColor = dividerColor,
-                        onOpenUrl = { navigate(activeTab.id, it) },
                         onBackToHome = onBackToHome
                     )
                 } else {
@@ -369,6 +551,7 @@ fun BrowserScreen(
                                     context = ctx,
                                     cache = webViews,
                                     tab = activeTab,
+                                    backgroundColor = pageBg.toArgb(),
                                     isAdBlockEnabled = { currentAdBlock },
                                     allowlist = { currentAllowlist },
                                     onTabUpdate = { fn -> updateTab(activeTab.id, fn) },
@@ -402,7 +585,7 @@ fun BrowserScreen(
                         onClick = {
                             probeDomMedia(activeTab.id)
                             selectedMediaUrls = setOf(activeTab.detectedMedia.first().url)
-                            activeSheet = BrowserSheet.MEDIA
+                            openSheet(BrowserSheet.MEDIA)
                         },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -449,21 +632,18 @@ fun BrowserScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(Icons.Rounded.Search, null, tint = mutedInk, modifier = Modifier.size(16.dp))
-                        BasicTextField(
+                        DownlyPlainTextField(
                             value = findQuery,
                             onValueChange = {
                                 findQuery = it
                                 if (it.isBlank()) webViews[activeTab.id]?.clearMatches()
                                 else webViews[activeTab.id]?.findAllAsync(it)
                             },
-                            singleLine = true,
+                            placeholder = "Find on page",
                             textStyle = TextStyle(color = ink, fontSize = 13.sp),
-                            cursorBrush = SolidColor(accent),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { inner ->
-                                if (findQuery.isEmpty()) Text("Find on page", color = mutedInk, fontSize = 13.sp)
-                                inner()
-                            }
+                            placeholderColor = mutedInk,
+                            cursorColor = accent,
+                            modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { webViews[activeTab.id]?.findNext(false) }, modifier = Modifier.size(30.dp)) {
                             Icon(Icons.Rounded.KeyboardArrowUp, "Previous", tint = ink, modifier = Modifier.size(18.dp))
@@ -512,26 +692,35 @@ fun BrowserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val leadingIcon = when {
+                            incognito -> Icons.Rounded.VisibilityOff
+                            activeTab.url.isBlank() -> Icons.Rounded.Search
+                            activeTab.url.startsWith("https://", ignoreCase = true) -> Icons.Rounded.Lock
+                            else -> Icons.Rounded.LockOpen
+                        }
+                        val leadingTint = when {
+                            incognito -> ink
+                            activeTab.url.isBlank() -> mutedInk
+                            activeTab.url.startsWith("https://", ignoreCase = true) -> accent
+                            else -> Color(0xFFF59E0B)
+                        }
                         Icon(
-                            if (incognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Lock,
+                            leadingIcon,
                             contentDescription = null,
-                            tint = if (incognito) ink else accent,
-                            modifier = Modifier.size(15.dp)
+                            tint = leadingTint,
+                            modifier = Modifier.size(16.dp)
                         )
                         if (editingUrl) {
-                            BasicTextField(
+                            DownlyPlainTextField(
                                 value = urlInput,
                                 onValueChange = { urlInput = it },
-                                singleLine = true,
+                                placeholder = "Search or enter link",
                                 textStyle = TextStyle(color = ink, fontSize = 13.sp),
-                                cursorBrush = SolidColor(accent),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { navigate(activeTab.id, urlInput) }),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner ->
-                                    if (urlInput.isBlank()) Text("Search or enter link", color = mutedInk, fontSize = 13.sp)
-                                    inner()
-                                }
+                                placeholderColor = mutedInk,
+                                cursorColor = accent,
+                                imeAction = ImeAction.Go,
+                                onImeAction = { navigate(activeTab.id, urlInput) },
+                                modifier = Modifier.weight(1f)
                             )
                             if (urlInput.isNotBlank()) {
                                 Icon(
@@ -558,14 +747,14 @@ fun BrowserScreen(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .clickable { activeSheet = BrowserSheet.MENU }
+                                    .clickable { openSheet(BrowserSheet.MENU) }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             ) {
                                 Icon(
-                                    Icons.Rounded.Shield,
+                                    if (adBlockEnabled && !hostAllowlisted) Icons.Rounded.GppGood else Icons.Rounded.GppBad,
                                     contentDescription = "AdBlock",
                                     tint = if (adBlockEnabled && !hostAllowlisted) accent else mutedInk,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 if (adBlockEnabled && !hostAllowlisted && activeTab.blockedCount > 0) {
                                     Text(
@@ -619,8 +808,14 @@ fun BrowserScreen(
                             )
                         }
                         IconButton(
+                            onClick = ::goHome,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(Icons.Rounded.Home, "Browser home", tint = ink, modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(
                             onClick = {
-                                if (activeTab.url.isBlank()) activeSheet = BrowserSheet.BOOKMARKS
+                                if (activeTab.url.isBlank()) openDrawer(EdgeDrawerTab.BOOKMARKS)
                                 else toggleBookmark()
                             },
                             modifier = Modifier.size(36.dp)
@@ -636,7 +831,7 @@ fun BrowserScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .clickable { activeSheet = BrowserSheet.TABS },
+                                .clickable { openSheet(BrowserSheet.TABS) },
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
@@ -654,8 +849,12 @@ fun BrowserScreen(
                             }
                         }
                         IconButton(
-                            onClick = { activeSheet = BrowserSheet.MENU },
-                            modifier = Modifier.size(36.dp)
+                            onClick = { openSheet(BrowserSheet.MENU) },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .systemGestureExclusion()
+                                .then(dragModifier)
+                                .semantics {}
                         ) {
                             Icon(Icons.Rounded.MoreVert, "Browser menu", tint = ink, modifier = Modifier.size(19.dp))
                         }
@@ -663,14 +862,143 @@ fun BrowserScreen(
                 }
             }
         }
+
+        if (drawerProgress.value <= 0.001f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 112.dp)
+                    .width(24.dp)
+                    .height(140.dp)
+                    .systemGestureExclusion()
+                    .then(dragModifier)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 56.dp, bottom = 252.dp)
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .then(dragModifier)
+            )
+        }
+
+        if (drawerProgress.value > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.50f * drawerProgress.value))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = ::closeDrawer
+                    )
+            )
+            EdgeBookmarksDrawer(
+                widthDp = drawerWidthDp,
+                offsetPx = ((1f - drawerProgress.value) * drawerWidthPx).roundToInt(),
+                liquidGlass = liquidGlass,
+                backdropSnapshot = backdropSnapshot,
+                surfaceColor = drawerSurface,
+                fallbackColor = drawerFallback,
+                ink = ink,
+                mutedInk = mutedInk,
+                accent = accent,
+                accentFg = accentFg,
+                pillBg = pillBg,
+                dividerColor = dividerColor,
+                tab = drawerTab,
+                bookmarks = bookmarks,
+                folders = folders,
+                history = history,
+                activeFolderId = drawerFolderId,
+                onOpenFolder = { drawerFolderId = it },
+                searchOpen = drawerSearchOpen,
+                onToggleSearch = {
+                    drawerSearchOpen = !drawerSearchOpen
+                    if (!drawerSearchOpen) drawerSearch = ""
+                },
+                searchQuery = drawerSearch,
+                onSearchQueryChange = { drawerSearch = it },
+                sortAsc = drawerSortAsc,
+                onToggleSort = { drawerSortAsc = !drawerSortAsc },
+                addingFolder = addingFolder,
+                newFolderName = newFolderName,
+                onToggleAddFolder = {
+                    addingFolder = !addingFolder
+                    renamingFolder = null
+                    newFolderName = ""
+                },
+                onNewFolderNameChange = { newFolderName = it },
+                onConfirmAddFolder = {
+                    val updated = BrowserStore.addFolder(folders, newFolderName)
+                    if (updated !== folders) {
+                        folders = updated
+                        BrowserStore.writeFolders(context, updated)
+                    }
+                    addingFolder = false
+                    newFolderName = ""
+                },
+                renamingFolder = renamingFolder,
+                renameFolderName = renameFolderName,
+                onStartRenameFolder = { folder ->
+                    renamingFolder = folder
+                    renameFolderName = folder.name
+                    addingFolder = false
+                },
+                onRenameFolderNameChange = { renameFolderName = it },
+                onConfirmRenameFolder = {
+                    val target = renamingFolder ?: return@EdgeBookmarksDrawer
+                    val updated = BrowserStore.renameFolder(folders, target.id, renameFolderName)
+                    folders = updated
+                    BrowserStore.writeFolders(context, updated)
+                    renamingFolder = null
+                    renameFolderName = ""
+                },
+                onCancelRenameFolder = { renamingFolder = null },
+                onDeleteFolder = { folderId ->
+                    val (nextFolders, nextBookmarks) = BrowserStore.deleteFolderAndUnfile(folders, bookmarks, folderId)
+                    folders = nextFolders
+                    bookmarks = nextBookmarks
+                    BrowserStore.writeFolders(context, nextFolders)
+                    BrowserStore.writeBookmarks(context, nextBookmarks)
+                    if (drawerFolderId == folderId) drawerFolderId = null
+                },
+                onMoveBookmark = { bookmarkId, folderId ->
+                    val next = BrowserStore.moveBookmarkToFolder(bookmarks, bookmarkId, folderId)
+                    bookmarks = next
+                    BrowserStore.writeBookmarks(context, next)
+                },
+                onDeleteBookmark = { id ->
+                    bookmarks = bookmarks.filterNot { it.id == id }
+                    BrowserStore.writeBookmarks(context, bookmarks)
+                },
+                onDeleteHistory = { id ->
+                    history = history.filterNot { it.id == id }
+                    BrowserStore.writeHistory(context, history)
+                },
+                onClearHistory = {
+                    history = emptyList()
+                    BrowserStore.clearHistory(context)
+                },
+                onOpenUrl = { url ->
+                    closeDrawer()
+                    navigate(activeTab.id, url)
+                },
+                dragModifier = dragModifier,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
     }
 
     if (activeSheet != BrowserSheet.NONE) {
         DownlyGlassBottomSheetOverlay(
             onDismissRequest = {
                 activeSheet = BrowserSheet.NONE
-                searchFilter = ""
-            }
+                if (drawerProgress.value <= 0.001f) backdropSnapshot = null
+            },
+            useBackdropBlur = activeTab.url.isBlank(),
+            backdropSnapshot = backdropSnapshot
         ) {
             when (activeSheet) {
                 BrowserSheet.MEDIA -> MediaGrabSheetContent(
@@ -688,40 +1016,6 @@ fun BrowserScreen(
                         onQueueMedia(items)
                     },
                     onClose = { activeSheet = BrowserSheet.NONE }
-                )
-                BrowserSheet.BOOKMARKS -> BookmarksSheetContent(
-                    bookmarks = bookmarks,
-                    search = searchFilter,
-                    onSearchChange = { searchFilter = it },
-                    onOpen = { url ->
-                        activeSheet = BrowserSheet.NONE
-                        searchFilter = ""
-                        navigate(activeTab.id, url)
-                    },
-                    onDelete = { id ->
-                        bookmarks = bookmarks.filterNot { it.id == id }
-                        BrowserStore.writeBookmarks(context, bookmarks)
-                    },
-                    onClose = { activeSheet = BrowserSheet.NONE; searchFilter = "" }
-                )
-                BrowserSheet.HISTORY -> HistorySheetContent(
-                    entries = history,
-                    search = searchFilter,
-                    onSearchChange = { searchFilter = it },
-                    onOpen = { url ->
-                        activeSheet = BrowserSheet.NONE
-                        searchFilter = ""
-                        navigate(activeTab.id, url)
-                    },
-                    onDelete = { id ->
-                        history = history.filterNot { it.id == id }
-                        BrowserStore.writeHistory(context, history)
-                    },
-                    onClearAll = {
-                        history = emptyList()
-                        BrowserStore.clearHistory(context)
-                    },
-                    onClose = { activeSheet = BrowserSheet.NONE; searchFilter = "" }
                 )
                 BrowserSheet.TABS -> TabsSheetContent(
                     tabs = tabs,
@@ -765,8 +1059,8 @@ fun BrowserScreen(
                         activeSheet = BrowserSheet.NONE
                         findVisible = true
                     },
-                    onOpenBookmarks = { activeSheet = BrowserSheet.BOOKMARKS; searchFilter = "" },
-                    onOpenHistory = { activeSheet = BrowserSheet.HISTORY; searchFilter = "" },
+                    onOpenBookmarks = { openDrawer(EdgeDrawerTab.BOOKMARKS) },
+                    onOpenHistory = { openDrawer(EdgeDrawerTab.HISTORY) },
                     onHome = {
                         activeSheet = BrowserSheet.NONE
                         onBackToHome()
@@ -781,21 +1075,23 @@ fun BrowserScreen(
                     },
                     onShareUrl = {
                         if (activeTab.url.isNotBlank()) {
-                            runCatching {
+                            try {
                                 context.startActivity(
                                     Intent.createChooser(
                                         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, activeTab.url),
                                         "Share link"
                                     )
                                 )
+                            } catch (_: Exception) {
                             }
                         }
                         activeSheet = BrowserSheet.NONE
                     },
                     onOpenExternal = {
                         if (activeTab.url.isNotBlank()) {
-                            runCatching {
+                            try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeTab.url)))
+                            } catch (_: Exception) {
                             }
                         }
                         activeSheet = BrowserSheet.NONE
@@ -821,132 +1117,652 @@ private fun BrowserNewTabContent(
     incognito: Boolean,
     adBlockEnabled: Boolean,
     blockedCount: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    ink: Color,
+    mutedInk: Color,
+    accent: Color,
+    accentFg: Color,
+    pillBg: Color,
+    dividerColor: Color,
+    onBackToHome: () -> Unit
+) {
+    val googleWordmark = remember {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = Color(0xFF4285F4))) { append("G") }
+            withStyle(SpanStyle(color = Color(0xFFEA4335))) { append("o") }
+            withStyle(SpanStyle(color = Color(0xFFFBBC05))) { append("o") }
+            withStyle(SpanStyle(color = Color(0xFF4285F4))) { append("g") }
+            withStyle(SpanStyle(color = Color(0xFF34A853))) { append("l") }
+            withStyle(SpanStyle(color = Color(0xFFEA4335))) { append("e") }
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Text(
+            "Home",
+            color = accent,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 14.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onBackToHome)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (incognito) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(pillBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.VisibilityOff, null, tint = ink, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Private search",
+                    color = ink,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "History and cookies clear when you close this tab.",
+                    color = mutedInk,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Text(
+                    googleWordmark,
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.8).sp
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(0.85.dp, dividerColor, CircleShape)
+                    .padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = mutedInk, modifier = Modifier.size(19.dp))
+                DownlyPlainTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = "Search Google or enter link",
+                    textStyle = TextStyle(color = ink, fontSize = 14.sp),
+                    placeholderColor = mutedInk,
+                    cursorColor = accent,
+                    imeAction = ImeAction.Search,
+                    onImeAction = onSubmitSearch,
+                    modifier = Modifier.weight(1f)
+                )
+                if (searchQuery.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                            .clickable(onClick = onSubmitSearch),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Search Google",
+                            tint = accentFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    if (adBlockEnabled) Icons.Rounded.GppGood else Icons.Rounded.GppBad,
+                    contentDescription = null,
+                    tint = if (adBlockEnabled) accent else mutedInk,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    buildString {
+                        append(if (adBlockEnabled) "AdBlock on" else "AdBlock off")
+                        if (adBlockEnabled && blockedCount > 0) append(" · $blockedCount blocked")
+                        append(" · Media grabber ready")
+                    },
+                    color = mutedInk,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EdgeBookmarksDrawer(
+    widthDp: androidx.compose.ui.unit.Dp,
+    offsetPx: Int,
+    liquidGlass: Boolean,
+    backdropSnapshot: FrostedBackdropSnapshot?,
+    surfaceColor: Color,
+    fallbackColor: Color,
+    ink: Color,
+    mutedInk: Color,
+    accent: Color,
+    accentFg: Color,
+    pillBg: Color,
+    dividerColor: Color,
+    tab: EdgeDrawerTab,
     bookmarks: List<BrowserBookmark>,
+    folders: List<BookmarkFolder>,
+    history: List<BrowserHistoryEntry>,
+    activeFolderId: String?,
+    onOpenFolder: (String?) -> Unit,
+    searchOpen: Boolean,
+    onToggleSearch: () -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    sortAsc: Boolean,
+    onToggleSort: () -> Unit,
+    addingFolder: Boolean,
+    newFolderName: String,
+    onToggleAddFolder: () -> Unit,
+    onNewFolderNameChange: (String) -> Unit,
+    onConfirmAddFolder: () -> Unit,
+    renamingFolder: BookmarkFolder?,
+    renameFolderName: String,
+    onStartRenameFolder: (BookmarkFolder) -> Unit,
+    onRenameFolderNameChange: (String) -> Unit,
+    onConfirmRenameFolder: () -> Unit,
+    onCancelRenameFolder: () -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onMoveBookmark: (String, String?) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    dragModifier: Modifier,
+    modifier: Modifier = Modifier
+) {
+    val activeFolder = activeFolderId?.let { id -> folders.firstOrNull { it.id == id } }
+    val q = searchQuery.trim()
+    val filteredFolders = remember(folders, q, sortAsc) {
+        folders.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+            .let { list -> if (sortAsc) list.sortedBy { it.name.lowercase(Locale.ROOT) } else list }
+    }
+    val filteredBookmarks = remember(bookmarks, activeFolderId, q, sortAsc) {
+        bookmarks.filter { bm ->
+            val inScope = if (activeFolderId != null) bm.folderId == activeFolderId else bm.folderId == null
+            inScope && (q.isBlank() || bm.title.contains(q, ignoreCase = true) || bm.url.contains(q, ignoreCase = true))
+        }.let { list -> if (sortAsc) list.sortedBy { it.title.lowercase(Locale.ROOT) } else list }
+    }
+    val filteredHistory = remember(history, q) {
+        history.filter { q.isBlank() || it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true) }
+    }
+
+    val drawerShape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+    Box(
+        modifier = modifier
+            .offset { IntOffset(offsetPx, 0) }
+            .width(widthDp)
+            .fillMaxHeight()
+            .then(dragModifier)
+    ) {
+        if (liquidGlass) {
+            FrostedGlassSurface(
+                snapshot = backdropSnapshot,
+                shape = drawerShape,
+                tint = surfaceColor,
+                fallbackColor = fallbackColor,
+                modifier = Modifier.matchParentSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(drawerShape)
+                    .background(fallbackColor, drawerShape)
+                    .border(BorderStroke(0.85.dp, dividerColor), drawerShape)
+            )
+        }
+        Column(modifier = Modifier.fillMaxSize().clip(drawerShape)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    if (tab == EdgeDrawerTab.BOOKMARKS) Icons.Rounded.StarBorder else Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    when {
+                        tab == EdgeDrawerTab.HISTORY -> "History"
+                        activeFolder != null -> activeFolder.name
+                        else -> "Bookmarks"
+                    },
+                    color = ink,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onToggleSearch, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.Search, "Search bookmarks", tint = if (searchOpen) accent else ink, modifier = Modifier.size(19.dp))
+                }
+                if (tab == EdgeDrawerTab.BOOKMARKS) {
+                    IconButton(onClick = onToggleAddFolder, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.CreateNewFolder, "New folder", tint = if (addingFolder) accent else ink, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = onToggleSort, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.SortByAlpha, "Sort bookmarks", tint = if (sortAsc) accent else ink, modifier = Modifier.size(19.dp))
+                    }
+                } else if (history.isNotEmpty()) {
+                    Text(
+                        "Clear",
+                        color = Color(0xFFEF4444),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onClearHistory)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = dividerColor)
+
+            if (searchOpen) {
+                DrawerInlineInput(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = if (tab == EdgeDrawerTab.BOOKMARKS) "Filter bookmarks" else "Filter history",
+                    ink = ink,
+                    mutedInk = mutedInk,
+                    accent = accent,
+                    pillBg = pillBg,
+                    dividerColor = dividerColor,
+                    actionLabel = if (searchQuery.isNotEmpty()) "Clear" else null,
+                    actionFg = mutedInk,
+                    actionBg = Color.Transparent,
+                    onAction = { onSearchQueryChange("") }
+                )
+            }
+
+            if (addingFolder && tab == EdgeDrawerTab.BOOKMARKS) {
+                DrawerInlineInput(
+                    value = newFolderName,
+                    onValueChange = onNewFolderNameChange,
+                    placeholder = "Folder name",
+                    ink = ink,
+                    mutedInk = mutedInk,
+                    accent = accent,
+                    pillBg = pillBg,
+                    dividerColor = dividerColor,
+                    actionLabel = "Add",
+                    actionFg = accentFg,
+                    actionBg = accent,
+                    onAction = onConfirmAddFolder
+                )
+            }
+
+            if (renamingFolder != null && tab == EdgeDrawerTab.BOOKMARKS) {
+                DrawerInlineInput(
+                    value = renameFolderName,
+                    onValueChange = onRenameFolderNameChange,
+                    placeholder = "Rename folder",
+                    ink = ink,
+                    mutedInk = mutedInk,
+                    accent = accent,
+                    pillBg = pillBg,
+                    dividerColor = dividerColor,
+                    actionLabel = "Save",
+                    actionFg = accentFg,
+                    actionBg = accent,
+                    onAction = onConfirmRenameFolder,
+                    onCancel = onCancelRenameFolder
+                )
+            }
+
+            if (tab == EdgeDrawerTab.BOOKMARKS && activeFolder != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenFolder(null) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = accent, modifier = Modifier.size(16.dp))
+                    Text("All bookmarks", color = accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(color = dividerColor)
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (tab == EdgeDrawerTab.BOOKMARKS) {
+                    if (activeFolder == null && filteredFolders.isNotEmpty()) {
+                        items(filteredFolders, key = { "folder-${it.id}" }) { folder ->
+                            val count = bookmarks.count { it.folderId == folder.id }
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenFolder(folder.id) }
+                                    .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Folder, null, tint = ink, modifier = Modifier.size(22.dp))
+                                Text(
+                                    folder.name,
+                                    color = ink,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    count.toString(),
+                                    color = mutedInk,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                )
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Rounded.MoreVert, "Folder options", tint = mutedInk, modifier = Modifier.size(17.dp))
+                                    }
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Rename") },
+                                            leadingIcon = { Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                onStartRenameFolder(folder)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Delete folder", color = Color(0xFFEF4444)) },
+                                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                onDeleteFolder(folder.id)
+                                            }
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Rounded.ChevronRight, null, tint = mutedInk, modifier = Modifier.size(18.dp))
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(start = 48.dp), color = dividerColor)
+                        }
+                    }
+
+                    if (filteredBookmarks.isEmpty() && (activeFolder != null || filteredFolders.isEmpty())) {
+                        item {
+                            Text(
+                                if (activeFolder != null) "No bookmarks in this folder." else "No bookmarks yet.",
+                                color = mutedInk,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 22.dp)
+                            )
+                        }
+                    } else {
+                        items(filteredBookmarks, key = { "bm-${it.id}" }) { bm ->
+                            var menuOpen by remember { mutableStateOf(false) }
+                            val tint = shortcutTintFor(bm.url, accent)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenUrl(bm.url) }
+                                    .padding(start = 14.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                val faviconUrl = remember(bm.url) { BrowserMediaSniffer.faviconUrlFor(bm.url) }
+                                var iconLoaded by remember(faviconUrl) { mutableStateOf(false) }
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(if (iconLoaded) Color.White.copy(alpha = 0.92f) else tint.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!iconLoaded) {
+                                        Text(
+                                            bm.title.take(1).uppercase(Locale.ROOT),
+                                            color = tint,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (faviconUrl != null) {
+                                        AsyncImage(
+                                            model = faviconUrl,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            onSuccess = { iconLoaded = true },
+                                            onError = { iconLoaded = false },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(if (iconLoaded) 3.dp else 0.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    bm.title,
+                                    color = ink,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Rounded.MoreVert, "Bookmark options", tint = mutedInk, modifier = Modifier.size(17.dp))
+                                    }
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        if (bm.folderId != null) {
+                                            DropdownMenuItem(
+                                                text = { Text("Move to root") },
+                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, null, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onMoveBookmark(bm.id, null)
+                                                }
+                                            )
+                                        }
+                                        folders.filter { it.id != bm.folderId }.forEach { folder ->
+                                            DropdownMenuItem(
+                                                text = { Text("Move to ${folder.name}") },
+                                                leadingIcon = { Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    menuOpen = false
+                                                    onMoveBookmark(bm.id, folder.id)
+                                                }
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text("Delete", color = Color(0xFFEF4444)) },
+                                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                onDeleteBookmark(bm.id)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(start = 56.dp), color = dividerColor)
+                        }
+                    }
+                } else {
+                    if (filteredHistory.isEmpty()) {
+                        item {
+                            Text(
+                                "No browsing history.",
+                                color = mutedInk,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 22.dp)
+                            )
+                        }
+                    } else {
+                        items(filteredHistory, key = { "hist-${it.id}" }) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenUrl(entry.url) }
+                                    .padding(start = 14.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.History, null, tint = mutedInk, modifier = Modifier.size(18.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.title, color = ink, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(entry.url, color = mutedInk, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = { onDeleteHistory(entry.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, "Remove", tint = mutedInk, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(start = 44.dp), color = dividerColor)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerInlineInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
     ink: Color,
     mutedInk: Color,
     accent: Color,
     pillBg: Color,
     dividerColor: Color,
-    onOpenUrl: (String) -> Unit,
-    onBackToHome: () -> Unit
+    actionLabel: String?,
+    actionFg: Color,
+    actionBg: Color,
+    onAction: () -> Unit,
+    onCancel: (() -> Unit)? = null
 ) {
-    Column(
+    Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (incognito) {
-                    Icon(Icons.Rounded.VisibilityOff, null, tint = ink, modifier = Modifier.size(20.dp))
-                }
-                Text(
-                    if (incognito) "Private tab" else "Downly Browser",
-                    color = ink,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+        DownlyPlainTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            textStyle = TextStyle(color = ink, fontSize = 13.sp),
+            placeholderColor = mutedInk,
+            cursorColor = accent,
+            imeAction = ImeAction.Done,
+            onImeAction = onAction,
+            modifier = Modifier
+                .weight(1f)
+                .clip(CircleShape)
+                .background(pillBg)
+                .border(0.75.dp, dividerColor, CircleShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+        if (onCancel != null) {
+            IconButton(onClick = onCancel, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.Close, "Cancel", tint = mutedInk, modifier = Modifier.size(17.dp))
             }
+        }
+        if (actionLabel != null) {
             Text(
-                "Home",
-                color = accent,
-                style = MaterialTheme.typography.labelLarge,
+                actionLabel,
+                color = actionFg,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onBackToHome)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .background(actionBg)
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
-        Text(
-            if (incognito) "History and cookies clear when you close this tab."
-            else "Open any page. Videos and files appear above the bar automatically.",
-            color = mutedInk,
-            style = MaterialTheme.typography.bodySmall
-        )
-        if (bookmarks.isNotEmpty()) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.heightIn(max = 220.dp)
-            ) {
-                items(bookmarks.take(8), key = { it.id }) { bm ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onOpenUrl(bm.url) }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(pillBg)
-                                .border(0.85.dp, dividerColor, RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                bm.title.take(1).uppercase(Locale.ROOT),
-                                color = accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                        }
-                        Text(
-                            bm.title,
-                            color = ink,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = pillBg,
-            border = BorderStroke(0.85.dp, dividerColor)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("AdBlock", color = ink, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (adBlockEnabled) "On · $blockedCount blocked" else "Off",
-                        color = if (adBlockEnabled) accent else mutedInk,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                HorizontalDivider(color = dividerColor)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Media grabber", color = ink, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    Text("Ready", color = accent, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+    }
+    HorizontalDivider(color = dividerColor)
+}
+
+@Composable
+private fun DownlyPlainTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    textStyle: TextStyle,
+    placeholderColor: Color,
+    cursorColor: Color,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Default,
+    onImeAction: (() -> Unit)? = null
+) {
+    val state = rememberTextFieldState(initialText = value)
+    val latestValue by rememberUpdatedState(value)
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnIme by rememberUpdatedState(onImeAction)
+    LaunchedEffect(value) {
+        if (value != state.text.toString()) state.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { current ->
+            if (current != latestValue) latestOnChange(current)
         }
     }
+    BasicTextField(
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = textStyle,
+        cursorBrush = SolidColor(cursorColor),
+        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        onKeyboardAction = { latestOnIme?.invoke() },
+        modifier = modifier,
+        decorator = { inner ->
+            if (state.text.isEmpty()) {
+                Text(placeholder, color = placeholderColor, fontSize = textStyle.fontSize)
+            }
+            inner()
+        }
+    )
 }
 
 @Composable
@@ -1033,120 +1849,6 @@ private fun MediaGrabSheetContent(
                 primaryFill = true
             ) {
                 Text("Queue (${chosen.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BookmarksSheetContent(
-    bookmarks: List<BrowserBookmark>,
-    search: String,
-    onSearchChange: (String) -> Unit,
-    onOpen: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val visible = bookmarks.filter {
-        search.isBlank() || it.title.contains(search, ignoreCase = true) || it.url.contains(search, ignoreCase = true)
-    }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Bookmarks (${bookmarks.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, "Close") }
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            singleLine = true,
-            placeholder = { Text("Search bookmarks") },
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (visible.isEmpty()) {
-            Text("No bookmarks yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                items(visible, key = { it.id }) { bm ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpen(bm.url) }.padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(bm.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(bm.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { onDelete(bm.id) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.DeleteOutline, "Remove", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistorySheetContent(
-    entries: List<BrowserHistoryEntry>,
-    search: String,
-    onSearchChange: (String) -> Unit,
-    onOpen: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onClearAll: () -> Unit,
-    onClose: () -> Unit
-) {
-    val visible = entries.filter {
-        search.isBlank() || it.title.contains(search, ignoreCase = true) || it.url.contains(search, ignoreCase = true)
-    }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("History (${entries.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (entries.isNotEmpty()) {
-                    Text(
-                        "Clear",
-                        color = Color(0xFFEF4444),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(CircleShape).clickable(onClick = onClearAll).padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, "Close") }
-            }
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            singleLine = true,
-            placeholder = { Text("Search history") },
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (visible.isEmpty()) {
-            Text("No browsing history.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                items(visible, key = { it.id }) { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpen(item.url) }.padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(item.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { onDelete(item.id) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                }
             }
         }
     }
@@ -1254,23 +1956,46 @@ private fun BrowserMenuSheetContent(
             Text("Browser menu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) { Icon(Icons.Rounded.Close, "Close") }
         }
-        MenuToggleItem(Icons.Rounded.Shield, "AdBlock", "${activeTab.blockedCount} blocked on this tab", adBlockEnabled, onToggleAdBlock)
+        MenuToggleItem(
+            icon = if (adBlockEnabled) Icons.Rounded.GppGood else Icons.Rounded.GppBad,
+            label = "AdBlock",
+            subtitle = "${activeTab.blockedCount} blocked on this tab",
+            checked = adBlockEnabled,
+            onCheckedChange = onToggleAdBlock
+        )
         if (host != null && adBlockEnabled) {
-            MenuActionItem(Icons.Rounded.Shield, if (hostAllowlisted) "Resume AdBlock on $host" else "Pause AdBlock on $host", onClick = { onToggleHostAllow(host) })
+            MenuActionItem(
+                icon = if (hostAllowlisted) Icons.Rounded.PlayCircleOutline else Icons.Rounded.PauseCircleOutline,
+                label = if (hostAllowlisted) "Resume AdBlock on $host" else "Pause AdBlock on $host",
+                onClick = { onToggleHostAllow(host) }
+            )
         }
         MenuToggleItem(Icons.Rounded.DesktopWindows, "Desktop site", null, activeTab.desktopMode, onToggleDesktop)
         HorizontalDivider(color = divider)
         MenuActionItem(Icons.Rounded.VisibilityOff, "New incognito tab", onClick = onNewIncognito)
-        MenuActionItem(Icons.Rounded.Bookmark, "Bookmarks ($bookmarkCount)", onClick = onOpenBookmarks)
+        MenuActionItem(Icons.Rounded.Bookmarks, "Bookmarks ($bookmarkCount)", onClick = onOpenBookmarks)
         MenuActionItem(Icons.Rounded.History, "Browsing history", onClick = onOpenHistory)
         if (activeTab.url.isNotBlank()) {
-            MenuActionItem(Icons.Rounded.Search, "Find in page", onClick = onFindInPage)
-            HorizontalDivider(color = divider)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                MenuQuickIcon(Icons.Rounded.ContentCopy, "Copy", onCopyUrl)
-                MenuQuickIcon(Icons.Rounded.Share, "Share", onShareUrl)
-                MenuQuickIcon(Icons.AutoMirrored.Rounded.OpenInNew, "Open", onOpenExternal)
-                MenuQuickIcon(Icons.Rounded.Home, "Home", onHome)
+            MenuActionItem(Icons.Rounded.FindInPage, "Find in page", onClick = onFindInPage)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f),
+                border = BorderStroke(0.75.dp, divider)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    MenuQuickIcon(Icons.Rounded.ContentCopy, "Copy", onCopyUrl)
+                    MenuQuickIcon(Icons.Rounded.Share, "Share", onShareUrl)
+                    MenuQuickIcon(Icons.AutoMirrored.Rounded.OpenInNew, "Open", onOpenExternal)
+                    MenuQuickIcon(Icons.Rounded.Home, "Home", onHome)
+                }
             }
         }
         HorizontalDivider(color = divider)
@@ -1291,7 +2016,12 @@ private fun MenuToggleItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+        Icon(
+            icon,
+            null,
+            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+            modifier = Modifier.size(20.dp)
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1316,8 +2046,19 @@ private fun MenuActionItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        Icon(icon, null, tint = tint.copy(alpha = if (tint == MaterialTheme.colorScheme.onSurface) 0.86f else 1f), modifier = Modifier.size(20.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = tint, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun shortcutTintFor(url: String, fallback: Color): Color {
+    val host = BrowserAdBlocker.extractHost(url).orEmpty()
+    return when {
+        host.contains("youtube") -> Color(0xFFEF4444)
+        host.contains("archive.org") -> Color(0xFFF59E0B)
+        host.contains("github") -> Color(0xFF94A3B8)
+        host.contains("vimeo") -> Color(0xFF0EA5E9)
+        else -> fallback
     }
 }
 
@@ -1342,6 +2083,7 @@ private fun getOrCreateWebView(
     context: Context,
     cache: MutableMap<String, WebView>,
     tab: BrowserTab,
+    backgroundColor: Int,
     isAdBlockEnabled: () -> Boolean,
     allowlist: () -> Set<String>,
     onTabUpdate: (BrowserTab.() -> BrowserTab) -> Unit,
@@ -1351,6 +2093,7 @@ private fun getOrCreateWebView(
     onProbe: () -> Unit
 ): WebView = cache.getOrPut(tab.id) {
     WebView(context).apply {
+        setBackgroundColor(backgroundColor)
         CookieManager.getInstance().setAcceptCookie(!tab.incognito)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -1364,7 +2107,6 @@ private fun getOrCreateWebView(
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         if (tab.incognito) {
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            settings.databaseEnabled = false
         }
         if (tab.desktopMode) settings.userAgentString = DESKTOP_USER_AGENT
 
