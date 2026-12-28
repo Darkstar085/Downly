@@ -159,7 +159,8 @@ fun buildFfmpegArgs(
     outputPath: String,
     thumbnailPath: String?,
     mode: MediaMode,
-    settings: DownloadSettings
+    settings: DownloadSettings,
+    existingAttachmentCount: Int = 0
 ): List<String> {
     val args = mutableListOf("-y", "-i", inputPath)
     val outputExt = outputPath.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -269,10 +270,11 @@ fun buildFfmpegArgs(
     }
 
     if (attachThumb && outputExt == "mkv") {
+        val attachIndex = existingAttachmentCount.coerceAtLeast(0)
         args += listOf(
             "-attach", thumbnailPath,
-            "-metadata:s:t", "mimetype=image/jpeg",
-            "-metadata:s:t", "filename=cover.jpg"
+            "-metadata:s:t:$attachIndex", "mimetype=image/jpeg",
+            "-metadata:s:t:$attachIndex", "filename=cover.jpg"
         )
     }
 
@@ -364,6 +366,32 @@ fun prepareThumbnailJpg(
     }.onFailure {
         android.util.Log.e("DownlyFFmpeg", "prepareThumbnailJpg failed for source=${settings.customThumbnailSource}", it)
     }.getOrNull()
+}
+
+fun countAttachmentStreams(context: Context, inputPath: String): Int {
+    val binary = File(context.applicationInfo.nativeLibraryDir, "libffprobe.so")
+    if (!binary.isFile) return 0
+    val packagesDir = File(context.noBackupFilesDir, "youtubedl-android/packages")
+    val ldLibraryPath = listOf(
+        File(packagesDir, "python/usr/lib").absolutePath,
+        File(packagesDir, "ffmpeg/usr/lib").absolutePath,
+        File(packagesDir, "aria2c/usr/lib").absolutePath
+    ).joinToString(":")
+    return runCatching {
+        val pb = ProcessBuilder(
+            binary.absolutePath,
+            "-v", "error",
+            "-select_streams", "t",
+            "-show_entries", "stream=index",
+            "-of", "csv=p=0",
+            inputPath
+        ).redirectErrorStream(true)
+        pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+        val process = pb.start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        process.waitFor()
+        output.lineSequence().count { it.trim().isNotEmpty() }
+    }.getOrDefault(0)
 }
 
 fun runFfmpeg(context: Context, args: List<String>): Boolean {

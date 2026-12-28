@@ -48,6 +48,8 @@ fun buildAria2cArgs(
     add("--enable-dht=true")
     add("--bt-enable-lpd=true")
     add("--bt-max-peers=55")
+    add("--bt-save-metadata=true")
+    add("--bt-remove-unselected-file=true")
     add("--continue=true")
     add("--allow-overwrite=true")
     add("--file-allocation=none")
@@ -68,6 +70,42 @@ fun buildAria2cArgs(
     add(source)
 }
 
+data class TorrentFileGroup(
+    val folderPath: String,
+    val files: List<TorrentFileItem>,
+    val totalBytes: Long
+)
+
+fun groupTorrentFiles(files: List<TorrentFileItem>): List<TorrentFileGroup> {
+    if (files.isEmpty()) return emptyList()
+    val splitDirs = files.map { item ->
+        val normalized = item.relativePath.ifBlank { item.name }
+            .replace('\\', '/')
+            .trim()
+            .removePrefix("./")
+            .trimStart('/')
+        normalized.split('/').filter { it.isNotBlank() }.dropLast(1)
+    }
+    var commonLen = splitDirs.minOf { it.size }
+    for (i in 0 until commonLen) {
+        val seg = splitDirs[0][i]
+        if (splitDirs.any { it[i] != seg }) {
+            commonLen = i
+            break
+        }
+    }
+    return files.indices
+        .groupBy { splitDirs[it].drop(commonLen).joinToString("/") }
+        .map { (folder, indices) ->
+            val groupFiles = indices.map { files[it] }
+            TorrentFileGroup(
+                folderPath = folder,
+                files = groupFiles,
+                totalBytes = groupFiles.sumOf { it.sizeBytes }
+            )
+        }
+}
+
 fun parseAria2cShowFiles(output: String): List<TorrentFileItem> {
     val items = mutableListOf<TorrentFileItem>()
     val lines = output.lines()
@@ -78,7 +116,7 @@ fun parseAria2cShowFiles(output: String): List<TorrentFileItem> {
         val match = headerRegex.find(lines[i])
         if (match != null) {
             val index = match.groupValues[1].toIntOrNull()
-            val rawPath = match.groupValues[2].trim().removePrefix("./")
+            val rawPath = match.groupValues[2].trim().replace('\\', '/').removePrefix("./").trimStart('/')
             var bytes = 0L
             if (i + 1 < lines.size && lines[i + 1].trimStart().startsWith("|")) {
                 val sizeMatch = sizeRegex.find(lines[i + 1])
@@ -89,13 +127,28 @@ fun parseAria2cShowFiles(output: String): List<TorrentFileItem> {
                 items += TorrentFileItem(
                     index = index,
                     name = rawPath.substringAfterLast('/'),
-                    sizeBytes = bytes
+                    sizeBytes = bytes,
+                    relativePath = rawPath
                 )
             }
         }
         i++
     }
     return items
+}
+
+fun showFilesFromTorrent(context: Context, torrentFile: File): List<TorrentFileItem> {
+    val binary = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so")
+    if (!binary.isFile || !torrentFile.isFile) return emptyList()
+    return runCatching {
+        val showCmd = listOf(binary.absolutePath, "--show-files=true", torrentFile.absolutePath)
+        val showPb = ProcessBuilder(showCmd).redirectErrorStream(true)
+        showPb.environment().putAll(aria2cEnv(context))
+        val showProc = showPb.start()
+        val showOut = showProc.inputStream.bufferedReader().use { it.readText() }
+        showProc.waitFor(15, TimeUnit.SECONDS)
+        parseAria2cShowFiles(showOut)
+    }.getOrDefault(emptyList())
 }
 
 private fun aria2cEnv(context: Context): Map<String, String> {
@@ -114,15 +167,49 @@ private fun aria2cEnv(context: Context): Map<String, String> {
     )
 }
 
-fun fetchTorrentFiles(context: Context, magnet: String, timeoutSeconds: Long = 45L): List<TorrentFileItem> {
+data class TorrentMetadataResult(
+    val files: List<TorrentFileItem>,
+    val seeds: Int? = null,
+    val peers: Int? = null
+)
+
+fun parseAria2cPeerCounts(line: String): Pair<Int, Int>? {
+    if (!line.contains("CN:", ignoreCase = true) && !line.contains("SD:", ignoreCase = true)) return null
+    val peers = Regex("""CN:(\d+)""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    val seeds = Regex("""SD:(\d+)""", RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    return seeds to peers
+}
+
+fun formatTorrentPeers(seeds: Int, peers: Int): String {
+    val sLabel = if (seeds == 1) "seed" else "seeds"
+    val pLabel = if (peers == 1) "peer" else "peers"
+    return "$seeds $sLabel · $peers $pLabel"
+}
+
+fun parseTorrentDetailPeers(detail: String): String? {
+    val match = Regex("""(\d+)S/(\d+)P""").find(detail) ?: return null
+    val seeds = match.groupValues[1].toIntOrNull() ?: return null
+    val peers = match.groupValues[2].toIntOrNull() ?: return null
+    return formatTorrentPeers(seeds, peers)
+}
+
+fun fetchTorrentMetadata(
+    context: Context,
+    magnet: String,
+    timeoutSeconds: Long = 45L,
+    onPeersUpdate: ((seeds: Int, peers: Int) -> Unit)? = null
+): TorrentMetadataResult {
     val binary = File(context.applicationInfo.nativeLibraryDir, "libaria2c.so")
     if (!binary.isFile) {
         Log.e("DownlyTorrent", "libaria2c.so not found at ${binary.absolutePath}")
-        return emptyList()
+        return TorrentMetadataResult(emptyList())
     }
     val env = aria2cEnv(context)
     val tmpDir = File(context.cacheDir, "torrent-meta-${System.currentTimeMillis()}").apply { mkdirs() }
     val dhtFile = File(context.cacheDir, "dht.dat")
+    var maxSeeds = 0
+    var maxPeers = 0
+    var seenStats = false
     return try {
         val metaCmd = listOf(
             binary.absolutePath,
@@ -132,8 +219,8 @@ fun fetchTorrentFiles(context: Context, magnet: String, timeoutSeconds: Long = 4
             "--enable-dht=true",
             "--dht-file-path=${dhtFile.absolutePath}",
             "--file-allocation=none",
-            "--summary-interval=0",
-            "--console-log-level=warn",
+            "--summary-interval=1",
+            "--console-log-level=notice",
             magnet
         )
         val pb = ProcessBuilder(metaCmd).redirectErrorStream(true)
@@ -141,23 +228,42 @@ fun fetchTorrentFiles(context: Context, magnet: String, timeoutSeconds: Long = 4
         val proc = pb.start()
         val metaOut = StringBuilder()
         val reader = Thread {
-            runCatching {
-                proc.inputStream.bufferedReader().forEachLine {
-                    if (metaOut.length < 2000) metaOut.appendLine(it)
+            try {
+                proc.inputStream.bufferedReader().forEachLine { line ->
+                    if (metaOut.length < 2000) metaOut.appendLine(line)
+                    val counts = parseAria2cPeerCounts(line)
+                    if (counts != null) {
+                        val (s, p) = counts
+                        if (!seenStats || s > maxSeeds || p > maxPeers) {
+                            seenStats = true
+                            maxSeeds = maxOf(maxSeeds, s)
+                            maxPeers = maxOf(maxPeers, p)
+                            onPeersUpdate?.invoke(maxSeeds, maxPeers)
+                        }
+                    }
                 }
+            } catch (_: Exception) {
             }
         }.apply { start() }
         val finished = proc.waitFor(timeoutSeconds, TimeUnit.SECONDS)
         if (!finished) {
             proc.destroy()
             Log.w("DownlyTorrent", "Metadata fetch timed out after ${timeoutSeconds}s")
-            return emptyList()
+            return TorrentMetadataResult(
+                files = emptyList(),
+                seeds = if (seenStats) maxSeeds else null,
+                peers = if (seenStats) maxPeers else null
+            )
         }
         reader.join(2000)
         val torrentFile = tmpDir.listFiles()?.firstOrNull { it.extension.equals("torrent", ignoreCase = true) }
         if (torrentFile == null) {
             Log.w("DownlyTorrent", "No .torrent saved; output=${metaOut.toString().takeLast(600)}")
-            return emptyList()
+            return TorrentMetadataResult(
+                files = emptyList(),
+                seeds = if (seenStats) maxSeeds else null,
+                peers = if (seenStats) maxPeers else null
+            )
         }
         val showCmd = listOf(binary.absolutePath, "--show-files=true", torrentFile.absolutePath)
         val showPb = ProcessBuilder(showCmd).redirectErrorStream(true)
@@ -166,14 +272,41 @@ fun fetchTorrentFiles(context: Context, magnet: String, timeoutSeconds: Long = 4
         val showOut = showProc.inputStream.bufferedReader().use { it.readText() }
         showProc.waitFor(15, TimeUnit.SECONDS)
         val parsed = parseAria2cShowFiles(showOut)
-        Log.i("DownlyTorrent", "Fetched ${parsed.size} torrent file(s)")
-        parsed
+        Log.i("DownlyTorrent", "Fetched ${parsed.size} torrent file(s), seeds=$maxSeeds peers=$maxPeers")
+        TorrentMetadataResult(
+            files = parsed,
+            seeds = if (seenStats) maxSeeds else null,
+            peers = if (seenStats) maxPeers else null
+        )
     } catch (e: Exception) {
-        Log.w("DownlyTorrent", "fetchTorrentFiles failed", e)
-        emptyList()
+        Log.w("DownlyTorrent", "fetchTorrentMetadata failed", e)
+        TorrentMetadataResult(
+            files = emptyList(),
+            seeds = if (seenStats) maxSeeds else null,
+            peers = if (seenStats) maxPeers else null
+        )
     } finally {
         tmpDir.deleteRecursively()
     }
+}
+
+fun parseAria2cSizeToBytes(label: String): Long? {
+    val match = Regex("""^(\d+(?:\.\d+)?)\s*(B|KiB|MiB|GiB|TiB|KB|MB|GB|TB)$""", RegexOption.IGNORE_CASE)
+        .find(label.trim()) ?: return null
+    val amount = match.groupValues[1].toDoubleOrNull() ?: return null
+    val mult = when (match.groupValues[2].lowercase()) {
+        "b" -> 1.0
+        "kb" -> 1_000.0
+        "kib" -> 1_024.0
+        "mb" -> 1_000_000.0
+        "mib" -> 1_048_576.0
+        "gb" -> 1_000_000_000.0
+        "gib" -> 1_073_741_824.0
+        "tb" -> 1_000_000_000_000.0
+        "tib" -> 1_099_511_627_776.0
+        else -> return null
+    }
+    return (amount * mult).toLong().takeIf { it > 0L }
 }
 
 fun parseAria2cProgress(line: String): TorrentProgress? {
@@ -183,13 +316,14 @@ fun parseAria2cProgress(line: String): TorrentProgress? {
     ).find(line) ?: return null
     val downloaded = match.groupValues[1]
     val total = match.groupValues[2]
-    val percent = match.groupValues[3].toFloatOrNull() ?: return null
+    val rawPercent = match.groupValues[3].toFloatOrNull() ?: return null
     val peers = match.groupValues[4].toIntOrNull() ?: 0
     val seeds = match.groupValues[5].toIntOrNull() ?: 0
     val speed = match.groupValues[6]
     val eta = match.groupValues[7]
+    val percent = if (eta.isNotBlank() && rawPercent >= 100f) 99f else rawPercent.coerceIn(0f, 100f)
     return TorrentProgress(
-        percent = percent.coerceIn(0f, 100f),
+        percent = percent,
         downloaded = downloaded,
         total = total,
         speed = speed,

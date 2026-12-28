@@ -48,7 +48,8 @@ data class MediaOptions(
 data class TorrentFileItem(
     val index: Int,
     val name: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val relativePath: String = name
 )
 
 data class MediaPreview(
@@ -69,7 +70,9 @@ data class MediaPreview(
     val sourceHost: String = "",
     val resumable: Boolean? = null,
     val lastModified: String = "",
-    val torrentFiles: List<TorrentFileItem> = emptyList()
+    val torrentFiles: List<TorrentFileItem> = emptyList(),
+    val torrentSeeds: Int? = null,
+    val torrentPeers: Int? = null
 )
 
 @Serializable

@@ -17,8 +17,8 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InstallDesktop
 import androidx.compose.material.icons.rounded.MusicNote
@@ -104,7 +104,7 @@ fun resolveFileVisual(
                 cleanMime.contains("executable") ->
             FileVisual(Icons.Rounded.InstallDesktop, Color(0xFF6366F1), badgeOr("APP", installerExts))
         cleanExt == "torrent" || cleanMime.contains("torrent") ->
-            FileVisual(Icons.Rounded.Download, Color(0xFFA855F7), "TORR")
+            FileVisual(Icons.Rounded.Hub, Color(0xFF22C55E), "P2P")
         mode == MediaMode.AUDIO || cleanMime.startsWith("audio/") || cleanExt in audioExts ->
             FileVisual(Icons.Rounded.MusicNote, Color(0xFF8B5CF6), badgeOr("AUD", audioExts))
         cleanMime.startsWith("image/") || cleanExt in imageExts ->

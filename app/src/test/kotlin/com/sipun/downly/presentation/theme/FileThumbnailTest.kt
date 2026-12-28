@@ -20,7 +20,7 @@ class FileThumbnailTest {
         assertEquals("CBR" to Color(0xFFF59E0B), resolveFileVisual("comic.cbr").let { it.badge to it.tint })
         assertEquals("APK" to Color(0xFF10B981), resolveFileVisual("app.apk").let { it.badge to it.tint })
         assertEquals("EXE" to Color(0xFF6366F1), resolveFileVisual("setup.exe").let { it.badge to it.tint })
-        assertEquals("TORR" to Color(0xFFA855F7), resolveFileVisual("linux.torrent").let { it.badge to it.tint })
+        assertEquals("P2P" to Color(0xFF22C55E), resolveFileVisual("linux.torrent").let { it.badge to it.tint })
         assertEquals("MP3" to Color(0xFF8B5CF6), resolveFileVisual("song.mp3", mode = MediaMode.AUDIO).let { it.badge to it.tint })
         assertEquals("PNG" to Color(0xFF14B8A6), resolveFileVisual("photo.png").let { it.badge to it.tint })
         assertEquals("MKV" to Color(0xFF22C55E), resolveFileVisual("movie.mkv", mode = MediaMode.VIDEO).let { it.badge to it.tint })

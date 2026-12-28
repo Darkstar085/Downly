@@ -145,10 +145,16 @@ class DownlyViewModel : ViewModel() {
                             _state.value.history.firstOrNull { it.id.hashCode() == notificationId }?.id
                                 ?: return@addProgressListener
                         setRecord(id) {
-                            val nextProgress = com.sipun.downly.utils.monotonicProgressFraction(
-                                progress,
-                                percent.toFloat()
-                            )
+                            val isTorrent = com.sipun.downly.utils.isMagnetLink(url) ||
+                                quality.startsWith("torrent:")
+                            val nextProgress = if (isTorrent && percent >= 0) {
+                                (percent / 100f).coerceIn(0f, 1f)
+                            } else {
+                                com.sipun.downly.utils.monotonicProgressFraction(
+                                    progress,
+                                    percent.toFloat()
+                                )
+                            }
                             val nextDetail = if (percent >= 0 || !detail.contains("Downloading…")) detail else this.detail
                             copy(
                                 status = DownloadStatus.DOWNLOADING,
@@ -345,6 +351,10 @@ class DownlyViewModel : ViewModel() {
         val next = if (selected) preview?.torrentFiles?.map { it.index }?.toSet().orEmpty() else emptySet()
         copy(selectedTorrentFileIndices = next)
     }
+    fun setTorrentFilesSelected(indices: Set<Int>, selected: Boolean) = mutate {
+        val next = if (selected) selectedTorrentFileIndices + indices else selectedTorrentFileIndices - indices
+        copy(selectedTorrentFileIndices = next)
+    }
 
     fun setAdvancedExpanded(value: Boolean) = mutate { copy(advancedExpanded = value) }
     fun setQualityDropdownExpanded(value: Boolean) =
@@ -505,7 +515,7 @@ class DownlyViewModel : ViewModel() {
                 fileExtension = "torrent",
                 directFileName = torrentName,
                 fileCategory = "Torrents",
-                sourceHost = "magnet / aria2c",
+                sourceHost = "Magnet",
                 resumable = true
             )
             mutate {
@@ -516,26 +526,51 @@ class DownlyViewModel : ViewModel() {
                     customFileName = torrentName,
                     downloadLocation = "Downloads/Downly/Torrents",
                     selectedTorrentFileIndices = emptySet(),
-                    message = "Fetching torrent file list via DHT…"
+                    message = "Finding files…"
                 )
             }
             appContext?.let { ctx ->
                 worker.execute {
-                    val files = com.sipun.downly.utils.fetchTorrentFiles(ctx, url)
-                    if (files.isNotEmpty() && _state.value.preview?.url == url) {
-                        val totalBytes = files.sumOf { it.sizeBytes }.takeIf { it > 0L }
+                    val meta = com.sipun.downly.utils.fetchTorrentMetadata(
+                        context = ctx,
+                        magnet = url,
+                        onPeersUpdate = { seeds, peers ->
+                            if (_state.value.preview?.url == url) {
+                                mutate {
+                                    copy(
+                                        preview = this.preview?.copy(
+                                            torrentSeeds = seeds,
+                                            torrentPeers = peers
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    )
+                    if (meta.files.isNotEmpty() && _state.value.preview?.url == url) {
+                        val totalBytes = meta.files.sumOf { it.sizeBytes }.takeIf { it > 0L }
                         mutate {
                             copy(
                                 preview = this.preview?.copy(
-                                    torrentFiles = files,
-                                    fileSize = totalBytes
+                                    torrentFiles = meta.files,
+                                    fileSize = totalBytes,
+                                    torrentSeeds = meta.seeds ?: this.preview.torrentSeeds,
+                                    torrentPeers = meta.peers ?: this.preview.torrentPeers
                                 ),
-                                selectedTorrentFileIndices = files.map { it.index }.toSet(),
-                                message = "Magnet link ready"
+                                selectedTorrentFileIndices = meta.files.map { it.index }.toSet(),
+                                message = "Magnet ready"
                             )
                         }
                     } else if (_state.value.preview?.url == url) {
-                        mutate { copy(message = "Magnet link ready") }
+                        mutate {
+                            copy(
+                                preview = this.preview?.copy(
+                                    torrentSeeds = meta.seeds ?: this.preview.torrentSeeds,
+                                    torrentPeers = meta.peers ?: this.preview.torrentPeers
+                                ),
+                                message = "Magnet ready"
+                            )
+                        }
                     }
                 }
             }
@@ -690,6 +725,12 @@ class DownlyViewModel : ViewModel() {
                 ?: if (current.mode == MediaMode.VIDEO && current.quality == "Smart") current.recommendedQuality else current.quality
         }
         val knownTotalBytes = when {
+            com.sipun.downly.utils.isMagnetLink(url) &&
+                current.preview?.torrentFiles?.isNotEmpty() == true &&
+                current.selectedTorrentFileIndices.isNotEmpty() ->
+                current.preview.torrentFiles
+                    .filter { current.selectedTorrentFileIndices.contains(it.index) }
+                    .sumOf { it.sizeBytes }
             current.preview?.isDirectFile == true -> current.preview.fileSize
             current.mode == MediaMode.AUDIO -> {
                 val audioId = selectedQuality.removePrefix("audio:")
@@ -935,7 +976,9 @@ class DownlyViewModel : ViewModel() {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "Downly/Torrents/$safeName"
         )
-        if (!targetDir.exists()) targetDir.mkdirs()
+        val stageRoot = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
+        val stageDir = File(stageRoot, "torrent-${record.id}")
+        if (!stageDir.exists()) stageDir.mkdirs()
         val dhtFile = File(context.cacheDir, "dht.dat")
         val selectedIndices = record.quality
             .takeIf { it.startsWith("torrent:") }
@@ -946,17 +989,16 @@ class DownlyViewModel : ViewModel() {
             .orEmpty()
         val args = com.sipun.downly.utils.buildAria2cArgs(
             source = record.url,
-            outputDir = targetDir.absolutePath,
+            outputDir = stageDir.absolutePath,
             dhtFilePath = dhtFile.absolutePath,
             seedAfterComplete = _state.value.torrentSeed,
             sequential = _state.value.torrentSequential,
             selectedFileIndices = selectedIndices
         )
         setRecord(record.id) {
-            copy(status = DownloadStatus.DOWNLOADING, detail = "Fetching magnet metadata (DHT)…")
+            copy(status = DownloadStatus.DOWNLOADING, detail = "Finding torrent info…")
         }
-        DownloadNotificationHelper.showProgress(context, notifId, record.title, 0, "Fetching magnet metadata…", record.id)
-        var maxFraction = 0f
+        DownloadNotificationHelper.showProgress(context, notifId, record.title, 0, "Finding torrent info…", record.id)
         var lastUiUpdateAt = 0L
         val exitCode = try {
             com.sipun.downly.utils.runAria2c(
@@ -966,15 +1008,43 @@ class DownlyViewModel : ViewModel() {
                 onLine = { line ->
                     if (cancelledIds.contains(record.id) || pausedIds.contains(record.id)) return@runAria2c
                     val p = com.sipun.downly.utils.parseAria2cProgress(line) ?: return@runAria2c
-                    maxFraction = com.sipun.downly.utils.monotonicProgressFraction(maxFraction, p.percent)
+                    val totalBytesFromLine = com.sipun.downly.utils.parseAria2cSizeToBytes(p.total) ?: 0L
+                    val isMetadataProgress = p.eta.isBlank() && p.speed.isBlank() && totalBytesFromLine in 1L..2_097_151L
+                    if (isMetadataProgress) {
+                        val nowMeta = System.currentTimeMillis()
+                        if (nowMeta - lastUiUpdateAt >= 500L) {
+                            lastUiUpdateAt = nowMeta
+                            val metaDetail = "Finding torrent info…"
+                            DownloadNotificationHelper.showProgress(context, notifId, record.title, 0, metaDetail, record.id)
+                            setRecord(record.id) {
+                                copy(status = DownloadStatus.DOWNLOADING, progress = 0f, detail = metaDetail)
+                            }
+                        }
+                        return@runAria2c
+                    }
+                    val expectedTotal = record.totalBytes?.takeIf { it > 0L }
+                        ?: totalBytesFromLine.takeIf { it > 0L }
+                    val downloadedBytes = com.sipun.downly.utils.parseAria2cSizeToBytes(p.downloaded)
+                    val computedFraction = when {
+                        downloadedBytes != null && expectedTotal != null && expectedTotal > 0L ->
+                            (downloadedBytes.toDouble() / expectedTotal.toDouble()).toFloat()
+                        else -> p.percent / 100f
+                    }
+                    val fraction = if (p.eta.isNotBlank()) {
+                        computedFraction.coerceIn(0f, 0.99f)
+                    } else {
+                        computedFraction.coerceIn(0f, 1f)
+                    }
                     val now = System.currentTimeMillis()
-                    if (p.percent < 100f && now - lastUiUpdateAt < 250L) return@runAria2c
+                    if (fraction < 1f && now - lastUiUpdateAt < 250L) return@runAria2c
                     lastUiUpdateAt = now
-                    val detail = com.sipun.downly.utils.formatTorrentDetail(p)
-                    val pct = (maxFraction * 100f).toInt().coerceIn(0, 100)
+                    val detail = com.sipun.downly.utils.formatTorrentDetail(
+                        p.copy(percent = (fraction * 100f).coerceIn(0f, 100f))
+                    )
+                    val pct = (fraction * 100f).toInt().coerceIn(0, 100)
                     DownloadNotificationHelper.showProgress(context, notifId, record.title, pct, detail, record.id)
                     setRecord(record.id) {
-                        copy(status = DownloadStatus.DOWNLOADING, progress = maxFraction, detail = detail)
+                        copy(status = DownloadStatus.DOWNLOADING, progress = fraction, detail = detail)
                     }
                 }
             )
@@ -985,19 +1055,137 @@ class DownlyViewModel : ViewModel() {
             cancelledIds.contains(record.id) -> DownloadStatus.CANCELLED
             pausedIds.contains(record.id) -> DownloadStatus.PAUSED
             exitCode == 0 -> {
+                if (selectedIndices.isNotEmpty()) {
+                    val savedTorrent = stageDir.listFiles()?.firstOrNull {
+                        it.extension.equals("torrent", ignoreCase = true)
+                    }
+                    if (savedTorrent != null) {
+                        val allFiles = com.sipun.downly.utils.showFilesFromTorrent(context, savedTorrent)
+                        val keepNames = allFiles
+                            .filter { selectedIndices.contains(it.index) }
+                            .map { it.name }
+                            .toSet()
+                        if (keepNames.isNotEmpty()) {
+                            stageDir.walkTopDown().forEach { f ->
+                                if (f.isFile && !f.extension.equals("torrent", ignoreCase = true) && f.name !in keepNames) {
+                                    f.delete()
+                                }
+                            }
+                        }
+                    }
+                }
+                stageDir.walkTopDown()
+                    .filter { it.isFile && it.extension.equals("torrent", ignoreCase = true) }
+                    .forEach { it.delete() }
+                stageDir.walkBottomUp().forEach { dir ->
+                    if (dir.isDirectory && dir != stageDir && dir.list().isNullOrEmpty()) {
+                        dir.delete()
+                    }
+                }
+                val effective = com.sipun.downly.utils.resolveEffectiveSettings(
+                    _state.value.downloadSettings,
+                    _state.value.mediaDefaults
+                )
+                val wantsThumb = com.sipun.downly.utils.hasCustomThumbnail(effective, MediaMode.VIDEO)
+                val wantsMeta = effective.videoMetadata || effective.customMetadata.hasAnyValue()
+                val videoExts = setOf("mp4", "mkv", "webm", "mov", "m4v", "avi")
+                val stagedMediaFiles = stageDir.walkTopDown()
+                    .filter { it.isFile && it.extension.lowercase(Locale.ROOT) in videoExts }
+                    .toList()
+                if ((wantsThumb || wantsMeta) && stagedMediaFiles.isNotEmpty()) {
+                    val thumbFile = if (wantsThumb) {
+                        com.sipun.downly.utils.prepareThumbnailJpg(context, effective, stageDir)
+                    } else null
+                    val copySettings = effective.copy(
+                        videoFormat = "Auto",
+                        videoCodec = "Auto",
+                        videoFps = "Original",
+                        videoAudioCodec = "Original",
+                        dropSubtitles = false,
+                        normalizeAudio = false
+                    )
+                    stagedMediaFiles.forEachIndexed { idx, file ->
+                        setRecord(record.id) {
+                            copy(detail = "Updating tags/thumb (${idx + 1}/${stagedMediaFiles.size})…")
+                        }
+                        val inputExt = file.extension.lowercase(Locale.ROOT)
+                        val targetExt = if (inputExt == "webm" && wantsThumb) "mkv" else inputExt
+                        val tmpOut = File(file.parentFile, "${file.nameWithoutExtension}_meta.$targetExt")
+                        val attachCount = if (targetExt == "mkv" && thumbFile != null) {
+                            com.sipun.downly.utils.countAttachmentStreams(context, file.absolutePath)
+                        } else 0
+                        val ffArgs = com.sipun.downly.utils.buildFfmpegArgs(
+                            inputPath = file.absolutePath,
+                            outputPath = tmpOut.absolutePath,
+                            thumbnailPath = thumbFile?.absolutePath,
+                            mode = MediaMode.VIDEO,
+                            settings = copySettings,
+                            existingAttachmentCount = attachCount
+                        )
+                        val ok = com.sipun.downly.utils.runFfmpeg(context, ffArgs)
+                        if (ok && tmpOut.isFile && tmpOut.length() > 0L) {
+                            val finalOut = File(file.parentFile, "${file.nameWithoutExtension}.$targetExt")
+                            if (file.absolutePath != finalOut.absolutePath) file.delete()
+                            if (finalOut.exists()) finalOut.delete()
+                            tmpOut.renameTo(finalOut)
+                        } else {
+                            tmpOut.delete()
+                        }
+                    }
+                    thumbFile?.delete()
+                }
+                val torrentsRoot = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Downly/Torrents"
+                )
+                val finalStagedFiles = stageDir.walkTopDown().filter { it.isFile }.toList()
+                val isSingleFile = finalStagedFiles.size == 1
+                val publishedPaths = mutableListOf<String>()
+                if (isSingleFile) {
+                    if (!torrentsRoot.exists()) torrentsRoot.mkdirs()
+                    val file = finalStagedFiles.first()
+                    val dest = File(torrentsRoot, file.name)
+                    if (dest.exists()) dest.delete()
+                    val moved = runCatching { file.copyTo(dest, overwrite = true); file.delete(); true }.getOrDefault(false)
+                    if (moved) publishedPaths += dest.absolutePath
+                } else {
+                    if (!targetDir.exists()) targetDir.mkdirs()
+                    finalStagedFiles.forEach { file ->
+                        val rel = file.relativeTo(stageDir).path
+                        val dest = File(targetDir, rel)
+                        dest.parentFile?.mkdirs()
+                        if (dest.exists()) dest.delete()
+                        val moved = runCatching { file.copyTo(dest, overwrite = true); file.delete(); true }.getOrDefault(false)
+                        if (moved) publishedPaths += dest.absolutePath
+                    }
+                }
+                val publishedRelPath = if (isSingleFile && publishedPaths.isNotEmpty()) {
+                    "Download/Downly/Torrents/${File(publishedPaths.first()).name}"
+                } else {
+                    "Download/Downly/Torrents/$safeName"
+                }
+                stageDir.deleteRecursively()
+                if (publishedPaths.isNotEmpty()) {
+                    android.media.MediaScannerConnection.scanFile(
+                        context,
+                        publishedPaths.toTypedArray(),
+                        null,
+                        null
+                    )
+                }
                 DownloadNotificationHelper.showComplete(context, notifId, record.title)
                 setRecord(record.id) {
                     copy(
                         status = DownloadStatus.COMPLETE,
                         progress = 1f,
                         detail = "Download complete",
-                        filePath = "Download/Downly/Torrents/$safeName"
+                        filePath = publishedRelPath
                     )
                 }
                 DownloadStatus.COMPLETE
             }
             else -> {
-                val err = "Torrent download failed (aria2c exit $exitCode)"
+                val err = "Download failed (code $exitCode)"
                 DownloadNotificationHelper.showFailed(context, notifId, record.title, err)
                 setRecord(record.id) { copy(status = DownloadStatus.FAILED, detail = err) }
                 DownloadStatus.FAILED
@@ -1186,12 +1374,16 @@ class DownlyViewModel : ViewModel() {
                     val thumbFile = if (com.sipun.downly.utils.hasCustomThumbnail(settings, mode)) {
                         com.sipun.downly.utils.prepareThumbnailJpg(context, settings, folder)
                     } else null
+                    val attachCount = if (targetExt == "mkv" && thumbFile != null) {
+                        com.sipun.downly.utils.countAttachmentStreams(context, rawOutputFile.absolutePath)
+                    } else 0
                     val args = com.sipun.downly.utils.buildFfmpegArgs(
                         inputPath = rawOutputFile.absolutePath,
                         outputPath = processedFile.absolutePath,
                         thumbnailPath = thumbFile?.absolutePath,
                         mode = mode,
-                        settings = settings
+                        settings = settings,
+                        existingAttachmentCount = attachCount
                     )
                     android.util.Log.i("DownlyFFmpeg", "Running FFmpeg for ${rawOutputFile.name} -> ${processedFile.name} (thumb=${thumbFile != null}, meta=${settings.customMetadata.hasAnyValue()})")
                     val ok = com.sipun.downly.utils.runFfmpeg(context, args)
@@ -1713,21 +1905,64 @@ class DownlyViewModel : ViewModel() {
                 val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
                 File(root, record.id).deleteRecursively()
 
-                if (deleteFileFromStorage && !record.filePath.isNullOrBlank()) {
-                    try {
-                        val path = record.filePath
-                        val name = path.substringAfterLast('/')
-                        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                        val relDir = com.sipun.downly.utils.resolveFileCategory(ext, "", record.mode).relativeDir
-                        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
-                        context.contentResolver.delete(collection, selection, arrayOf(name, relDir))
-                    } catch (_: Exception) {
-                    }
-                    try {
-                        val file = File(record.filePath)
-                        if (file.exists()) file.delete()
-                    } catch (_: Exception) {
+                if (deleteFileFromStorage) {
+                    val isTorrent = com.sipun.downly.utils.isMagnetLink(record.url) ||
+                        record.quality.startsWith("torrent:")
+                    if (isTorrent) {
+                        val safeName = com.sipun.downly.utils.sanitizeFileName(record.title, "torrent")
+                        val relTorrentDir = record.filePath
+                            ?.removePrefix("Downloads/")
+                            ?.removePrefix("Download/")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Downly/Torrents/$safeName"
+                        val torrentDir = File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            relTorrentDir
+                        )
+                        try {
+                            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                            context.contentResolver.delete(
+                                collection,
+                                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                                arrayOf("Download/$relTorrentDir%")
+                            )
+                        } catch (_: Exception) {
+                        }
+                        try {
+                            val mediaPaths = torrentDir.walkTopDown().filter { it.isFile }.map { it.absolutePath }.toList()
+                            torrentDir.deleteRecursively()
+                            if (mediaPaths.isNotEmpty()) {
+                                android.media.MediaScannerConnection.scanFile(
+                                    context,
+                                    mediaPaths.toTypedArray(),
+                                    null,
+                                    null
+                                )
+                            }
+                        } catch (_: Exception) {
+                        }
+                    } else if (!record.filePath.isNullOrBlank()) {
+                        try {
+                            val path = record.filePath
+                            val name = path.substringAfterLast('/')
+                            val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                            val relDir = com.sipun.downly.utils.resolveFileCategory(ext, "", record.mode).relativeDir
+                            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+                            context.contentResolver.delete(collection, selection, arrayOf(name, relDir))
+                        } catch (_: Exception) {
+                        }
+                        try {
+                            val file = File(record.filePath)
+                            if (file.exists()) file.delete()
+                            val relSub = record.filePath.removePrefix("Downloads/").removePrefix("Download/")
+                            val pubFile = File(
+                                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                                relSub
+                            )
+                            if (pubFile.exists()) pubFile.delete()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }

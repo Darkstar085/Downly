@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -449,12 +450,29 @@ fun DownloadCard(
                 ?: "—"
             val embedSkipped = record.status == DownloadStatus.COMPLETE &&
                 record.detail.contains("optional settings skipped", ignoreCase = true)
+            val isTorrentRecord = record.quality.startsWith("torrent:") ||
+                com.sipun.downly.utils.isMagnetLink(record.url)
             val metaLine = buildList {
-                if (details.fileType.isNotBlank()) add(details.fileType)
+                if (isTorrentRecord) {
+                    add("TORRENT")
+                } else if (details.fileType.isNotBlank()) {
+                    add(details.fileType)
+                }
                 if (sizeLabel != "—") add(sizeLabel)
                 val qualityText = record.quality
-                    .takeIf { it.isNotBlank() && !it.startsWith("video:") && !it.startsWith("audio:") && it != "Best" && it != "Smart" }
+                    .takeIf {
+                        it.isNotBlank() &&
+                            !it.startsWith("video:") &&
+                            !it.startsWith("audio:") &&
+                            !it.startsWith("torrent:") &&
+                            it != "Best" &&
+                            it != "Smart"
+                    }
                 if (!qualityText.isNullOrBlank()) add(qualityText)
+                if (isTorrentRecord && record.quality.startsWith("torrent:")) {
+                    val count = record.quality.removePrefix("torrent:").split(",").count { it.isNotBlank() }
+                    if (count > 0) add("$count file${if (count > 1) "s" else ""}")
+                }
                 if (record.status == DownloadStatus.PAUSED) add("Paused")
                 if (embedSkipped) add("Embed skipped")
                 if (record.status == DownloadStatus.COMPLETE) add(
@@ -713,6 +731,9 @@ fun DownloadCard(
                     speedMatch != null -> "${(record.progress * 100).toInt()}% · $speedMatch"
                     else -> "${(record.progress * 100).toInt()}%"
                 }
+                val peerLabel = if (isTorrentRecord) {
+                    com.sipun.downly.utils.parseTorrentDetailPeers(record.detail)
+                } else null
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -720,17 +741,24 @@ fun DownloadCard(
                 ) {
                     Text(
                         leftText,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (!etaMatch.isNullOrBlank()) {
                         Text(
                             etaMatch,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                if (peerLabel != null) {
+                    Text(
+                        peerLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else if (record.status == DownloadStatus.PAUSED && record.progress > 0f) {
                 LinearProgressIndicator(
@@ -1016,7 +1044,7 @@ private fun resolveMediaDetails(
         "Documents" -> Icons.Rounded.Description to Color(0xFF3B82F6)
         "Compressed" -> Icons.Rounded.FolderZip to Color(0xFFF59E0B)
         "Programs" -> Icons.Rounded.Android to Color(0xFF10B981)
-        "Torrents" -> Icons.Rounded.Download to Color(0xFFA855F7)
+        "Torrents" -> Icons.Rounded.Hub to Color(0xFF22C55E)
         else -> Icons.AutoMirrored.Rounded.InsertDriveFile to Color(0xFF64748B)
     }
 

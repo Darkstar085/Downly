@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,6 +54,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -796,81 +800,151 @@ fun DownloadScreen(
 
         if (state.preview != null && state.preview.isDirectFile) {
             val preview = state.preview
+            val isTorrentPreview = preview.fileCategory == "Torrents"
+            val selectedTorrentFiles = preview.torrentFiles.filter {
+                state.selectedTorrentFileIndices.contains(it.index)
+            }
+            val singleTorrentFile = isTorrentPreview && selectedTorrentFiles.size == 1
+            val selectedTorrentBytes = selectedTorrentFiles.sumOf { it.sizeBytes }
+            val torrentSavePath = if (singleTorrentFile) {
+                "${state.downloadLocation}/${selectedTorrentFiles.first().name}"
+            } else {
+                state.downloadLocation
+            }
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            if (isTorrentPreview) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
+                        border = rememberGlassCardBorderStroke()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val directVisual = remember(preview.fileExtension, preview.mimeType) {
-                                resolveFileVisual(preview.fileExtension, preview.mimeType, MediaMode.FILE)
-                            }
-                            FilePlaceholderThumb(
-                                visual = directVisual,
-                                modifier = Modifier.size(62.dp),
-                                cornerRadius = 15.dp,
-                                iconSize = 26.dp
-                            )
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                val torrentVisual = remember(preview.fileExtension, preview.mimeType) {
+                                    resolveFileVisual("torrent", preview.mimeType, MediaMode.FILE)
+                                }
+                                FilePlaceholderThumb(
+                                    visual = torrentVisual,
+                                    modifier = Modifier.size(50.dp),
+                                    cornerRadius = 14.dp,
+                                    iconSize = 24.dp,
+                                    showBadge = false
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        state.customFileName.ifBlank { preview.directFileName },
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val hasPeerStats = preview.torrentSeeds != null || preview.torrentPeers != null
+                                    val metaSummary = buildList {
+                                        val sizeValue = if (selectedTorrentBytes > 0L) selectedTorrentBytes else preview.fileSize
+                                        sizeValue?.let { add(formatBytes(it)) }
+                                        if (preview.torrentFiles.isNotEmpty()) {
+                                            add("${preview.torrentFiles.size} file${if (preview.torrentFiles.size == 1) "" else "s"}")
+                                        }
+                                        if (!hasPeerStats) add("Magnet")
+                                    }.joinToString(" · ")
+                                    Text(
+                                        metaSummary.ifBlank { "Magnet" },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (hasPeerStats) {
+                                        Text(
+                                            com.sipun.downly.utils.formatTorrentPeers(
+                                                preview.torrentSeeds ?: 0,
+                                                preview.torrentPeers ?: 0
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = accentGreen
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Text(
-                                    state.customFileName.ifBlank { preview.directFileName },
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
+                                    torrentSavePath,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = accentGreen.copy(alpha = 0.2f)
-                                    ) {
-                                        Text(
-                                            preview.fileCategory,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accentGreen,
-                                            modifier = Modifier.padding(
-                                                horizontal = 8.dp,
-                                                vertical = 3.dp
-                                            )
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer
-                                    ) {
-                                        Text(
-                                            preview.fileSize?.let { formatBytes(it) } ?: "Unknown size",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(
-                                                horizontal = 8.dp,
-                                                vertical = 3.dp
-                                            )
-                                        )
-                                    }
-                                    if (preview.resumable == true) {
+                            }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = rememberGlassCardTint()),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                val directVisual = remember(preview.fileExtension, preview.mimeType) {
+                                    resolveFileVisual(preview.fileExtension, preview.mimeType, MediaMode.FILE)
+                                }
+                                FilePlaceholderThumb(
+                                    visual = directVisual,
+                                    modifier = Modifier.size(62.dp),
+                                    cornerRadius = 15.dp,
+                                    iconSize = 26.dp
+                                )
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        state.customFileName.ifBlank { preview.directFileName },
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = accentGreen.copy(alpha = 0.14f)
+                                            color = accentGreen.copy(alpha = 0.2f)
                                         ) {
                                             Text(
-                                                "Resumable",
+                                                preview.fileCategory,
                                                 style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
                                                 color = accentGreen,
                                                 modifier = Modifier.padding(
                                                     horizontal = 8.dp,
@@ -878,126 +952,158 @@ fun DownloadScreen(
                                                 )
                                             )
                                         }
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainer
+                                        ) {
+                                            Text(
+                                                preview.fileSize?.let { formatBytes(it) } ?: "Unknown size",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp,
+                                                    vertical = 3.dp
+                                                )
+                                            )
+                                        }
+                                        if (preview.resumable == true) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = accentGreen.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    "Resumable",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = accentGreen,
+                                                    modifier = Modifier.padding(
+                                                        horizontal = 8.dp,
+                                                        vertical = 3.dp
+                                                    )
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        val infoRows = buildList {
-                            add("Type" to preview.mimeType.ifBlank { "application/octet-stream" })
-                            if (preview.sourceHost.isNotBlank()) add("Source" to preview.sourceHost)
-                            when (preview.resumable) {
-                                true -> add("Resume" to "Supported")
-                                false -> add("Resume" to "Not supported")
-                                null -> {}
+                            val infoRows = buildList {
+                                add("Type" to preview.mimeType.ifBlank { "application/octet-stream" })
+                                if (preview.sourceHost.isNotBlank()) add("Source" to preview.sourceHost)
+                                when (preview.resumable) {
+                                    true -> add("Resume" to "Supported")
+                                    false -> add("Resume" to "Not supported")
+                                    null -> {}
+                                }
+                                if (preview.lastModified.isNotBlank()) add("Updated" to preview.lastModified)
                             }
-                            if (preview.lastModified.isNotBlank()) add("Updated" to preview.lastModified)
-                        }
-                        if (infoRows.isNotEmpty()) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                infoRows.forEach { (label, value) ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            value,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                            if (infoRows.isNotEmpty()) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    infoRows.forEach { (label, value) ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                value,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Download to",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = rememberGlassCardTint(),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Download to",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                    ) {
-                        Row(
+                        Surface(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = rememberGlassCardTint(),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Folder,
+                                        contentDescription = null,
+                                        tint = accentGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        state.downloadLocation,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                                 Icon(
-                                    Icons.Rounded.Folder,
+                                    Icons.Rounded.ChevronRight,
                                     contentDescription = null,
-                                    tint = accentGreen,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    state.downloadLocation,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "File name",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        if (isTorrentPreview && !singleTorrentFile) "Folder name" else "File name",
+                        fontWeight = if (isTorrentPreview) FontWeight.SemiBold else FontWeight.Bold,
+                        style = if (isTorrentPreview) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                        color = if (isTorrentPreview) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
                     OutlinedTextField(
                         value = state.customFileName,
                         onValueChange = vm::setCustomFileName,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Edit,
-                                contentDescription = "Edit",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        leadingIcon = if (isTorrentPreview) null else {
+                            {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "Edit",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1011,8 +1117,8 @@ fun DownloadScreen(
                 }
             }
 
-            if (preview.fileCategory == "Torrents") {
-                if (preview.torrentFiles.isEmpty() && state.message == "Fetching torrent file list via DHT…") {
+            if (isTorrentPreview) {
+                if (preview.torrentFiles.isEmpty() && state.message == "Finding files…") {
                     item {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -1031,7 +1137,7 @@ fun DownloadScreen(
                                     color = accentGreen
                                 )
                                 Text(
-                                    "Fetching file list via DHT…",
+                                    "Finding files…",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1041,82 +1147,204 @@ fun DownloadScreen(
                 }
                 if (preview.torrentFiles.isNotEmpty()) {
                     item {
+                        var filesExpanded by remember { mutableStateOf(false) }
+                        var expandedFolders by remember(preview.url) { mutableStateOf(setOf<String>()) }
                         val selectedCount = state.selectedTorrentFileIndices.size
                         val totalCount = preview.torrentFiles.size
+                        val fileGroups = remember(preview.torrentFiles) {
+                            com.sipun.downly.utils.groupTorrentFiles(preview.torrentFiles)
+                        }
+                        val hasSubfolders = fileGroups.any { it.folderPath.isNotEmpty() }
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(),
+                            shape = RoundedCornerShape(20.dp),
                             color = rememberGlassCardTint(),
                             border = downlyCardBorder()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
-                                        "Select files ($selectedCount/$totalCount)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        TextButton(
-                                            onClick = { vm.setAllTorrentFilesSelected(true) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                        ) {
-                                            Text("All", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        TextButton(
-                                            onClick = { vm.setAllTorrentFilesSelected(false) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                        ) {
-                                            Text("None", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        }
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { filesExpanded = !filesExpanded }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            "Files ($selectedCount/$totalCount)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            if (filesExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = if (filesExpanded) "Collapse files" else "Expand files",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    ) {
+                                        Text(
+                                            "All",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = accentGreen,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { vm.setAllTorrentFilesSelected(true) }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                        Text(
+                                            "None",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { vm.setAllTorrentFilesSelected(false) }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
                                     }
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    preview.torrentFiles.forEach { file ->
-                                        val checked = state.selectedTorrentFileIndices.contains(file.index)
-                                        Surface(
-                                            onClick = { vm.toggleTorrentFile(file.index) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (checked) accentGreen.copy(alpha = 0.10f)
-                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                androidx.compose.material3.Checkbox(
-                                                    checked = checked,
-                                                    onCheckedChange = { vm.toggleTorrentFile(file.index) }
+                                if (filesExpanded) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    )
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = if (hasSubfolders) 320.dp else 260.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                                    ) {
+                                        if (!hasSubfolders) {
+                                            items(
+                                                items = preview.torrentFiles,
+                                                key = { it.index }
+                                            ) { file ->
+                                                TorrentFileRow(
+                                                    file = file,
+                                                    checked = state.selectedTorrentFileIndices.contains(file.index),
+                                                    accentGreen = accentGreen,
+                                                    indented = false,
+                                                    showDivider = file.index != preview.torrentFiles.last().index,
+                                                    onToggle = { vm.toggleTorrentFile(file.index) }
                                                 )
-                                                Text(
-                                                    file.name,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Text(
-                                                    formatBytes(file.sizeBytes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            }
+                                        } else {
+                                            fileGroups.forEachIndexed { groupIdx, group ->
+                                                val isLastGroup = groupIdx == fileGroups.lastIndex
+                                                if (group.folderPath.isEmpty()) {
+                                                    items(
+                                                        items = group.files,
+                                                        key = { it.index }
+                                                    ) { file ->
+                                                        TorrentFileRow(
+                                                            file = file,
+                                                            checked = state.selectedTorrentFileIndices.contains(file.index),
+                                                            accentGreen = accentGreen,
+                                                            indented = false,
+                                                            showDivider = !isLastGroup || file.index != group.files.last().index,
+                                                            onToggle = { vm.toggleTorrentFile(file.index) }
+                                                        )
+                                                    }
+                                                } else {
+                                                    val folderIndices = group.files.map { it.index }.toSet()
+                                                    val folderSelectedCount = folderIndices.count { state.selectedTorrentFileIndices.contains(it) }
+                                                    val allInFolder = folderSelectedCount == group.files.size
+                                                    val someInFolder = folderSelectedCount in 1 until group.files.size
+                                                    val isFolderOpen = expandedFolders.contains(group.folderPath)
+                                                    item(key = "dir:${group.folderPath}") {
+                                                        Column {
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .clickable {
+                                                                        expandedFolders = if (isFolderOpen) {
+                                                                            expandedFolders - group.folderPath
+                                                                        } else {
+                                                                            expandedFolders + group.folderPath
+                                                                        }
+                                                                    }
+                                                                    .padding(vertical = 10.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(CircleShape)
+                                                                        .clickable {
+                                                                            vm.setTorrentFilesSelected(folderIndices, !allInFolder)
+                                                                        }
+                                                                ) {
+                                                                    TorrentCheckCircle(
+                                                                        checked = allInFolder,
+                                                                        partial = someInFolder,
+                                                                        accentGreen = accentGreen
+                                                                    )
+                                                                }
+                                                                Icon(
+                                                                    Icons.Rounded.Folder,
+                                                                    contentDescription = null,
+                                                                    tint = if (folderSelectedCount > 0) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(
+                                                                        group.folderPath,
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        "$folderSelectedCount/${group.files.size} · ${formatBytes(group.totalBytes)}",
+                                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                    )
+                                                                }
+                                                                Icon(
+                                                                    if (isFolderOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                                    contentDescription = if (isFolderOpen) "Collapse folder" else "Expand folder",
+                                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                            if (isFolderOpen || !isLastGroup) {
+                                                                HorizontalDivider(
+                                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    if (isFolderOpen) {
+                                                        items(
+                                                            items = group.files,
+                                                            key = { it.index }
+                                                        ) { file ->
+                                                            TorrentFileRow(
+                                                                file = file,
+                                                                checked = state.selectedTorrentFileIndices.contains(file.index),
+                                                                accentGreen = accentGreen,
+                                                                indented = true,
+                                                                showDivider = !isLastGroup || file.index != group.files.last().index,
+                                                                onToggle = { vm.toggleTorrentFile(file.index) }
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1128,37 +1356,78 @@ fun DownloadScreen(
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = rememberGlassCardTint(),
                         border = downlyCardBorder()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
-                            SettingToggleRow("Sequential download", state.torrentSequential) {
-                                vm.setTorrentSequential(it)
-                            }
-                            SettingToggleRow("Seed after complete", state.torrentSeed) {
-                                vm.setTorrentSeed(it)
+                            SettingToggleRow(
+                                label = "Sequential",
+                                subtitle = "Download in order",
+                                checked = state.torrentSequential,
+                                onCheckedChange = vm::setTorrentSequential
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+                            SettingToggleRow(
+                                label = "Seed after finish",
+                                checked = state.torrentSeed,
+                                onCheckedChange = vm::setTorrentSeed
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { vm.setAdvancedExpanded(true) }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = accentGreen,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        "Cover & tags",
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
             }
 
-            val canCustomizeDirect = com.sipun.downly.utils.isDirectMediaCustomizable(preview)
+            val canCustomizeDirect = !isTorrentPreview && com.sipun.downly.utils.isDirectMediaCustomizable(preview)
             if (canCustomizeDirect) {
                 item {
-                    val directMode = if (com.sipun.downly.utils.isDirectAudioFile(preview)) MediaMode.AUDIO else MediaMode.VIDEO
+                    val directMode = if (!isTorrentPreview && com.sipun.downly.utils.isDirectAudioFile(preview)) MediaMode.AUDIO else MediaMode.VIDEO
                     val effectiveDirect = remember(state.downloadSettings, state.mediaDefaults) {
                         com.sipun.downly.utils.resolveEffectiveSettings(state.downloadSettings, state.mediaDefaults)
                     }
                     val lockedDirectCount = remember(state.mediaDefaults, directMode) {
                         com.sipun.downly.utils.lockedDefaultCount(state.mediaDefaults, directMode)
                     }
-                    val willReencode = remember(effectiveDirect, directMode) {
-                        com.sipun.downly.utils.requiresReencode(effectiveDirect, directMode)
+                    val willReencode = remember(effectiveDirect, directMode, isTorrentPreview) {
+                        !isTorrentPreview && com.sipun.downly.utils.requiresReencode(effectiveDirect, directMode)
                     }
                     Surface(
                         onClick = { vm.setAdvancedExpanded(true) },
@@ -1193,8 +1462,11 @@ fun DownloadScreen(
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
-                                            if (lockedDirectCount > 0) "$lockedDirectCount locked in Settings · FFmpeg, thumb & tags"
-                                            else "FFmpeg, custom thumbnail & metadata",
+                                            when {
+                                                isTorrentPreview -> "Custom thumbnail & metadata"
+                                                lockedDirectCount > 0 -> "$lockedDirectCount locked in Settings · FFmpeg, thumb & tags"
+                                                else -> "FFmpeg, custom thumbnail & metadata"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1247,9 +1519,11 @@ fun DownloadScreen(
                     )
                     Text(
                         when {
-                            isTorrentWithFiles && !canStart -> "Select at least 1 file"
-                            isTorrentWithFiles && selectedTorrentBytes > 0L -> "Download Torrent · ${formatBytes(selectedTorrentBytes)}"
-                            preview.fileCategory == "Torrents" -> "Download Torrent"
+                            isTorrentWithFiles && !canStart -> "Pick a file"
+                            isTorrentWithFiles && selectedTorrentFiles.size == 1 && selectedTorrentBytes > 0L ->
+                                "Download · ${formatBytes(selectedTorrentBytes)}"
+                            isTorrentWithFiles && selectedTorrentBytes > 0L ->
+                                "Download ${selectedTorrentFiles.size} files · ${formatBytes(selectedTorrentBytes)}"
                             else -> "Download"
                         },
                         fontWeight = FontWeight.Bold,
@@ -1299,6 +1573,7 @@ fun DownloadScreen(
                     settings = state.downloadSettings,
                     defaults = state.mediaDefaults,
                     isDirectFile = state.preview.isDirectFile,
+                    thumbnailAndMetadataOnly = state.preview.fileCategory == "Torrents",
                     onSettingsChange = vm::setDownloadSettings,
                     onOpenSettings = {
                         vm.setAdvancedExpanded(false)
@@ -1326,6 +1601,7 @@ private fun AdvancedDownloadSettingsSheetContent(
     settings: com.sipun.downly.data.DownloadSettings,
     defaults: com.sipun.downly.data.MediaDefaults = com.sipun.downly.data.MediaDefaults(),
     isDirectFile: Boolean = false,
+    thumbnailAndMetadataOnly: Boolean = false,
     onSettingsChange: (com.sipun.downly.data.DownloadSettings) -> Unit,
     onOpenSettings: () -> Unit = {}
 ) {
@@ -1359,7 +1635,7 @@ private fun AdvancedDownloadSettingsSheetContent(
         }
     }
 
-    if (lockedCount > 0) {
+    if (lockedCount > 0 && !thumbnailAndMetadataOnly) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -1401,57 +1677,59 @@ private fun AdvancedDownloadSettingsSheetContent(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (showVideo) {
-                if (defaults.videoFormat == "ASK") {
-                    SettingRow(
-                        "Container",
-                        settings.videoFormat,
-                        listOf("Auto", "MP4", "MKV", "MOV", "WebM", "AVI"),
-                        speedTag = if (isDirectFile) "Fast" else null
-                    ) { onSettingsChange(settings.copy(videoFormat = it)) }
-                }
-                if (defaults.videoCodec == "ASK") {
-                    SettingRow(
-                        "Video codec",
-                        settings.videoCodec,
-                        listOf("Auto", "H.264", "H.265", "VP9", "AV1 (SVT)"),
-                        speedTag = if (isDirectFile) "Re-encode" else null
-                    ) { onSettingsChange(settings.copy(videoCodec = it)) }
-                }
-                if (defaults.videoFps == "ASK") {
-                    SettingRow(
-                        "FPS preference",
-                        settings.videoFps,
-                        listOf("Original", "30 fps", "60 fps"),
-                        speedTag = if (isDirectFile) "Re-encode" else null
-                    ) { onSettingsChange(settings.copy(videoFps = it)) }
-                }
-                if (isDirectFile && (settings.videoCodec != "Auto" || defaults.videoCodec != "ASK" || settings.videoFps != "Original")) {
-                    SettingRow(
-                        "Quality (CRF)",
-                        settings.videoQuality,
-                        listOf("High (18)", "Balanced (23)", "Small (28)")
-                    ) { onSettingsChange(settings.copy(videoQuality = it)) }
-                    SettingRow(
-                        "Encoding preset",
-                        settings.videoPreset,
-                        listOf("Ultrafast", "Fast", "Medium", "Slow")
-                    ) { onSettingsChange(settings.copy(videoPreset = it)) }
-                }
-                if (defaults.videoAudioCodec == "ASK") {
-                    SettingRow(
-                        "Audio codec",
-                        settings.videoAudioCodec,
-                        listOf("Original", "AAC", "Opus", "MP3", "FLAC"),
-                        speedTag = if (isDirectFile) "Re-encode" else null
-                    ) { onSettingsChange(settings.copy(videoAudioCodec = it)) }
-                }
-                if (isDirectFile) {
-                    SettingToggleRow("Remove subtitles", settings.dropSubtitles) {
-                        onSettingsChange(settings.copy(dropSubtitles = it))
+                if (!thumbnailAndMetadataOnly) {
+                    if (defaults.videoFormat == "ASK") {
+                        SettingRow(
+                            "Container",
+                            settings.videoFormat,
+                            listOf("Auto", "MP4", "MKV", "MOV", "WebM", "AVI"),
+                            speedTag = if (isDirectFile) "Fast" else null
+                        ) { onSettingsChange(settings.copy(videoFormat = it)) }
                     }
-                } else {
-                    SettingToggleRow("Subtitles", settings.subtitles) {
-                        onSettingsChange(settings.copy(subtitles = it))
+                    if (defaults.videoCodec == "ASK") {
+                        SettingRow(
+                            "Video codec",
+                            settings.videoCodec,
+                            listOf("Auto", "H.264", "H.265", "VP9", "AV1 (SVT)"),
+                            speedTag = if (isDirectFile) "Re-encode" else null
+                        ) { onSettingsChange(settings.copy(videoCodec = it)) }
+                    }
+                    if (defaults.videoFps == "ASK") {
+                        SettingRow(
+                            "FPS preference",
+                            settings.videoFps,
+                            listOf("Original", "30 fps", "60 fps"),
+                            speedTag = if (isDirectFile) "Re-encode" else null
+                        ) { onSettingsChange(settings.copy(videoFps = it)) }
+                    }
+                    if (isDirectFile && (settings.videoCodec != "Auto" || defaults.videoCodec != "ASK" || settings.videoFps != "Original")) {
+                        SettingRow(
+                            "Quality (CRF)",
+                            settings.videoQuality,
+                            listOf("High (18)", "Balanced (23)", "Small (28)")
+                        ) { onSettingsChange(settings.copy(videoQuality = it)) }
+                        SettingRow(
+                            "Encoding preset",
+                            settings.videoPreset,
+                            listOf("Ultrafast", "Fast", "Medium", "Slow")
+                        ) { onSettingsChange(settings.copy(videoPreset = it)) }
+                    }
+                    if (defaults.videoAudioCodec == "ASK") {
+                        SettingRow(
+                            "Audio codec",
+                            settings.videoAudioCodec,
+                            listOf("Original", "AAC", "Opus", "MP3", "FLAC"),
+                            speedTag = if (isDirectFile) "Re-encode" else null
+                        ) { onSettingsChange(settings.copy(videoAudioCodec = it)) }
+                    }
+                    if (isDirectFile) {
+                        SettingToggleRow("Remove subtitles", settings.dropSubtitles) {
+                            onSettingsChange(settings.copy(dropSubtitles = it))
+                        }
+                    } else {
+                        SettingToggleRow("Subtitles", settings.subtitles) {
+                            onSettingsChange(settings.copy(subtitles = it))
+                        }
                     }
                 }
                 if (defaults.embedThumbnail == "ASK") {
@@ -1911,14 +2189,105 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun TorrentCheckCircle(
+    checked: Boolean,
+    partial: Boolean,
+    accentGreen: Color
+) {
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (checked) accentGreen else Color.Transparent)
+            .border(
+                width = 1.5.dp,
+                color = if (checked || partial) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                shape = CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(13.dp)
+            )
+        } else if (partial) {
+            Icon(
+                Icons.Rounded.Remove,
+                contentDescription = null,
+                tint = accentGreen,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TorrentFileRow(
+    file: com.sipun.downly.data.TorrentFileItem,
+    checked: Boolean,
+    accentGreen: Color,
+    indented: Boolean,
+    showDivider: Boolean,
+    onToggle: () -> Unit
+) {
+    val startPad = if (indented) 22.dp else 0.dp
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(start = startPad, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TorrentCheckCircle(checked = checked, partial = false, accentGreen = accentGreen)
+            Text(
+                file.name,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (checked) 1f else 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                formatBytes(file.sizeBytes),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = startPad + 30.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    label: String,
+    checked: Boolean,
+    subtitle: String? = null,
+    onCheckedChange: (Boolean) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp),
+            .heightIn(min = 44.dp)
+            .padding(vertical = if (subtitle != null) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = if (subtitle != null) FontWeight.SemiBold else FontWeight.Normal)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         DownlySwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -1927,8 +2296,8 @@ private val NON_ERROR_HOME_MESSAGES = setOf(
     "Downloader ready",
     "Starting downloader…",
     "Direct file link ready",
-    "Magnet link ready",
-    "Fetching torrent file list via DHT…",
+    "Magnet ready",
+    "Finding files…",
     "Media details ready",
     "Added to download queue",
     "Download cancelled",
