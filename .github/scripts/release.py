@@ -28,11 +28,11 @@ def version_info():
 def apk_path():
     return Path(os.environ.get("GITHUB_WORKSPACE", ".")) / version_info()[2]
 
-def validate(requested):
+def validate(requested=""):
     version, _, _ = version_info()
-    if requested != version:
+    if requested and requested != version:
         raise SystemExit(f"Requested version {requested!r} does not match app version {version!r}.")
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?", requested):
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?", version):
         raise SystemExit("Use a semantic version such as 1.0 or 1.2.3.")
     print(f"Release version validated: {version}")
 

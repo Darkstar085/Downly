@@ -201,9 +201,9 @@ Downly/
 
 The app resolves these artifacts from `mavenLocal()`, not Maven Central:
 
-- `io.github.darkstar085.youtubedl-kotlin:library:1.0.3`
-- `io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.3`
-- `io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.3`
+- `io.github.darkstar085.youtubedl-kotlin:library:1.0.4`
+- `io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.4`
+- `io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.4`
 
 Publish the `library`, `ffmpeg`, and `aria2c` modules from the matching `youtubedl-kotlin`
 repository to `mavenLocal()` before building. A fresh clone does not include them, and CI installs

@@ -2,11 +2,6 @@ name: Downly Release
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: Release version (must match app/build.gradle.kts versionName)
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -185,7 +180,7 @@ jobs:
 
       - name: Validate release version
         working-directory: Downly
-        run: python3 .github/scripts/release.py validate "${{ inputs.version }}"
+        run: python3 .github/scripts/release.py validate
 
       - name: Build signed release APK
         working-directory: Downly

@@ -113,9 +113,9 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation("io.github.darkstar085.youtubedl-kotlin:library:1.0.3")
-    implementation("io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.3")
-    implementation("io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.3")
+    implementation("io.github.darkstar085.youtubedl-kotlin:library:1.0.4")
+    implementation("io.github.darkstar085.youtubedl-kotlin:ffmpeg:1.0.4")
+    implementation("io.github.darkstar085.youtubedl-kotlin:aria2c:1.0.4")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
