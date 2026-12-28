@@ -221,4 +221,20 @@ class FfmpegProcessorTest {
         assertTrue(av1Args.contains("libsvtav1"))
         assertTrue(av1Args.contains("18"))
     }
+
+    @Test
+    fun runtimeLibraryPathEnvEntrySelectsBerberisOnlyForX86Abis() {
+        assertEquals(
+            "LD_LIBRARY_PATH" to "/libs",
+            runtimeLibraryPathEnvEntry("/libs", arrayOf("arm64-v8a"))
+        )
+        assertEquals(
+            "BERBERIS_GUEST_LD_LIBRARY_PATH" to "/libs",
+            runtimeLibraryPathEnvEntry("/libs", arrayOf("x86_64", "arm64-v8a"))
+        )
+        assertEquals(
+            "BERBERIS_GUEST_LD_LIBRARY_PATH" to "/libs",
+            runtimeLibraryPathEnvEntry("/libs", arrayOf("x86", "armeabi-v7a"))
+        )
+    }
 }

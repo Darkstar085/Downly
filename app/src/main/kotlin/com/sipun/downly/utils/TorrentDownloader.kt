@@ -152,14 +152,9 @@ fun showFilesFromTorrent(context: Context, torrentFile: File): List<TorrentFileI
 }
 
 private fun aria2cEnv(context: Context): Map<String, String> {
-    val packagesDir = File(context.noBackupFilesDir, "youtubedl-android/packages")
-    val pythonDir = File(packagesDir, "python")
+    val pythonDir = File(context.noBackupFilesDir, "youtubedl-android/packages/python")
     return mapOf(
-        "LD_LIBRARY_PATH" to listOf(
-            File(pythonDir, "usr/lib").absolutePath,
-            File(packagesDir, "ffmpeg/usr/lib").absolutePath,
-            File(packagesDir, "aria2c/usr/lib").absolutePath
-        ).joinToString(":"),
+        runtimeLibraryPathEnvEntry(runtimeLdLibraryPath(context)),
         "SSL_CERT_FILE" to File(pythonDir, "usr/etc/tls/cert.pem").absolutePath,
         "OPENSSL_CONF" to File(pythonDir, "usr/etc/tls/openssl.cnf").absolutePath,
         "OPENSSL_MODULES" to File(pythonDir, "usr/lib/ossl-modules").absolutePath,

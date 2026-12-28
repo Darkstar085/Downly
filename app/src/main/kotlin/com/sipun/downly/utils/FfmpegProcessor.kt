@@ -368,15 +368,29 @@ fun prepareThumbnailJpg(
     }.getOrNull()
 }
 
-fun countAttachmentStreams(context: Context, inputPath: String): Int {
-    val binary = File(context.applicationInfo.nativeLibraryDir, "libffprobe.so")
-    if (!binary.isFile) return 0
+internal fun runtimeLibraryPathEnvEntry(
+    libraryPath: String,
+    supportedAbis: Array<String> = android.os.Build.SUPPORTED_ABIS
+): Pair<String, String> =
+    if (supportedAbis.any { it == "x86_64" || it == "x86" }) {
+        "BERBERIS_GUEST_LD_LIBRARY_PATH" to libraryPath
+    } else {
+        "LD_LIBRARY_PATH" to libraryPath
+    }
+
+internal fun runtimeLdLibraryPath(context: Context): String {
     val packagesDir = File(context.noBackupFilesDir, "youtubedl-android/packages")
-    val ldLibraryPath = listOf(
+    return listOf(
         File(packagesDir, "python/usr/lib").absolutePath,
         File(packagesDir, "ffmpeg/usr/lib").absolutePath,
         File(packagesDir, "aria2c/usr/lib").absolutePath
     ).joinToString(":")
+}
+
+fun countAttachmentStreams(context: Context, inputPath: String): Int {
+    val binary = File(context.applicationInfo.nativeLibraryDir, "libffprobe.so")
+    if (!binary.isFile) return 0
+    val (libPathKey, libPathValue) = runtimeLibraryPathEnvEntry(runtimeLdLibraryPath(context))
     return runCatching {
         val pb = ProcessBuilder(
             binary.absolutePath,
@@ -386,7 +400,7 @@ fun countAttachmentStreams(context: Context, inputPath: String): Int {
             "-of", "csv=p=0",
             inputPath
         ).redirectErrorStream(true)
-        pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+        pb.environment()[libPathKey] = libPathValue
         val process = pb.start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         process.waitFor()
@@ -395,21 +409,16 @@ fun countAttachmentStreams(context: Context, inputPath: String): Int {
 }
 
 fun runFfmpeg(context: Context, args: List<String>): Boolean {
-    val packagesDir = File(context.noBackupFilesDir, "youtubedl-android/packages")
     val binary = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
     if (!binary.isFile) {
         android.util.Log.e("DownlyFFmpeg", "libffmpeg.so not found at ${binary.absolutePath}")
         return false
     }
-    val ldLibraryPath = listOf(
-        File(packagesDir, "python/usr/lib").absolutePath,
-        File(packagesDir, "ffmpeg/usr/lib").absolutePath,
-        File(packagesDir, "aria2c/usr/lib").absolutePath
-    ).joinToString(":")
+    val (libPathKey, libPathValue) = runtimeLibraryPathEnvEntry(runtimeLdLibraryPath(context))
     return runCatching {
         val command = listOf(binary.absolutePath) + args
         val pb = ProcessBuilder(command).redirectErrorStream(true)
-        pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+        pb.environment()[libPathKey] = libPathValue
         val process = pb.start()
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val exitCode = process.waitFor()
