@@ -17,7 +17,15 @@ class UpdateVersioningTest {
     @Test
     fun newerVersion_ignoresLeadingV() {
         assertTrue(UpdateVersioning.isNewerVersion("v0.1", "v0.2"))
+        assertTrue(UpdateVersioning.isNewerVersion("V1.0", "1.1"))
         assertFalse(UpdateVersioning.isNewerVersion("v0.2", "0.2"))
+    }
+
+    @Test
+    fun newerVersion_handlesPrereleaseTags() {
+        assertTrue(UpdateVersioning.isNewerVersion("1.5-rc1", "1.5"))
+        assertFalse(UpdateVersioning.isNewerVersion("1.5", "1.5-rc1"))
+        assertTrue(UpdateVersioning.isNewerVersion("1.5-rc1", "1.5-rc2"))
     }
 
     @Test

@@ -19,9 +19,11 @@ object UpdateNotificationHelper {
     private const val AVAILABLE_ID = 2001
     private const val DOWNLOAD_ID = 2002
     private const val READY_ID = 2003
+    private const val FAILED_ID = 2004
 
     fun createChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
@@ -146,16 +148,27 @@ object UpdateNotificationHelper {
         if (!canNotify(context)) return
         createChannel(context)
         context.getSystemService(NotificationManager::class.java).cancel(DOWNLOAD_ID)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = UpdateManager.ACTION_SHOW_UPDATE
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            FAILED_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_downly)
             .setContentTitle(context.getString(R.string.update_notification_failed_title))
             .setContentText(context.getString(R.string.update_notification_failed_text))
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .build()
             .also {
                 context.getSystemService(NotificationManager::class.java)
-                    .notify(READY_ID, it)
+                    .notify(FAILED_ID, it)
             }
     }
 

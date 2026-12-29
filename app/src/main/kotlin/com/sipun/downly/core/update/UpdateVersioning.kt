@@ -7,19 +7,30 @@ import java.util.Locale
 
 internal object UpdateVersioning {
     fun isNewerVersion(current: String, latest: String): Boolean {
-        val currentParts = versionParts(current)
-        val latestParts = versionParts(latest)
+        val (currentParts, currentPre) = parseVersion(current)
+        val (latestParts, latestPre) = parseVersion(latest)
         val count = maxOf(currentParts.size, latestParts.size)
         for (index in 0 until count) {
             val currentPart = currentParts.getOrElse(index) { 0 }
             val latestPart = latestParts.getOrElse(index) { 0 }
             if (latestPart != currentPart) return latestPart > currentPart
         }
-        return false
+        return when {
+            currentPre != null && latestPre == null -> true
+            currentPre == null && latestPre != null -> false
+            currentPre != null && latestPre != null -> latestPre.compareTo(currentPre, ignoreCase = true) > 0
+            else -> false
+        }
     }
 
-    private fun versionParts(value: String): List<Int> = value.removePrefix("v").split(".")
-        .map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    private fun parseVersion(value: String): Pair<List<Int>, String?> {
+        val clean = value.trim().removePrefix("v").removePrefix("V")
+        val dashIdx = clean.indexOf('-')
+        val core = if (dashIdx >= 0) clean.substring(0, dashIdx) else clean
+        val pre = if (dashIdx >= 0) clean.substring(dashIdx + 1).ifBlank { null } else null
+        val parts = core.split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        return parts to pre
+    }
 
     fun formatReleaseDate(value: String): String? = runCatching {
         Instant.parse(value)

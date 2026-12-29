@@ -58,8 +58,9 @@ internal class PendingUpdateStore {
 
     fun clear(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.getString(KEY_FILE, null)?.let { fileName ->
-            File(File(context.filesDir, "updates"), fileName).delete()
+        val updateDir = File(context.filesDir, "updates")
+        updateDir.listFiles()?.forEach { file ->
+            if (file.isFile) file.delete()
         }
         prefs.edit()
             .remove(KEY_TAG)

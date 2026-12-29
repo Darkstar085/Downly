@@ -22,12 +22,14 @@ internal object HistoryStore {
         runCatching { json.decodeFromString<List<DownloadRecord>>(raw) }.getOrDefault(emptyList())
 
     fun readHistory(context: Context, markActiveFailed: Boolean = false): List<DownloadRecord> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val records = prefs.getString(KEY_RECORDS_JSON, null)
-            ?.let(::decodeRecordsJson)
-            ?: prefs.getString(KEY_RECORDS, null)
-                ?.let(::readLegacyHistory)
-            ?: emptyList()
+        val records = synchronized(lock) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.getString(KEY_RECORDS_JSON, null)
+                ?.let(::decodeRecordsJson)
+                ?: prefs.getString(KEY_RECORDS, null)
+                    ?.let(::readLegacyHistory)
+                ?: emptyList()
+        }
         if (!markActiveFailed) return records
         return records.map { record ->
             if (record.status == DownloadStatus.DOWNLOADING || record.status == DownloadStatus.QUEUED) {
@@ -93,15 +95,15 @@ internal object HistoryStore {
         }
     }
 
-    fun readDuplicatePrompt(context: Context): DuplicateDownloadPrompt? {
+    fun readDuplicatePrompt(context: Context): DuplicateDownloadPrompt? = synchronized(lock) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.getString(KEY_DUPLICATE_PROMPT_JSON, null)?.let { raw ->
-            return runCatching { json.decodeFromString<DuplicateDownloadPrompt>(raw) }.getOrNull()
+            return@synchronized runCatching { json.decodeFromString<DuplicateDownloadPrompt>(raw) }.getOrNull()
         }
-        val legacy = prefs.getString(KEY_DUPLICATE_PROMPT, null) ?: return null
+        val legacy = prefs.getString(KEY_DUPLICATE_PROMPT, null) ?: return@synchronized null
         val parts = legacy.split('|')
-        if (parts.size != 6) return null
-        return runCatching {
+        if (parts.size != 6) return@synchronized null
+        runCatching {
             DuplicateDownloadPrompt(
                 recordId = decodeText(parts[0]),
                 sourcePath = decodeText(parts[1]),
@@ -114,17 +116,21 @@ internal object HistoryStore {
     }
 
     fun writeDuplicatePrompt(context: Context, prompt: DuplicateDownloadPrompt) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_DUPLICATE_PROMPT_JSON, json.encodeToString(prompt))
-            .remove(KEY_DUPLICATE_PROMPT)
-            .apply()
+        synchronized(lock) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(KEY_DUPLICATE_PROMPT_JSON, json.encodeToString(prompt))
+                .remove(KEY_DUPLICATE_PROMPT)
+                .commit()
+        }
     }
 
     fun clearDuplicatePrompt(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .remove(KEY_DUPLICATE_PROMPT_JSON)
-            .remove(KEY_DUPLICATE_PROMPT)
-            .apply()
+        synchronized(lock) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_DUPLICATE_PROMPT_JSON)
+                .remove(KEY_DUPLICATE_PROMPT)
+                .commit()
+        }
     }
 
     private fun readLegacyHistory(stored: String): List<DownloadRecord> =

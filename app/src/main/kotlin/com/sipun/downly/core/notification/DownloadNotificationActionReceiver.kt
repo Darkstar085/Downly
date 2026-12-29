@@ -33,6 +33,9 @@ class DownloadNotificationActionReceiver : BroadcastReceiver() {
                 DownloadWorkManager.consumePauseRequest(downloadId)
                 DownloadWorkManager.cancel(context, downloadId)
                 YoutubeDL.destroyProcessById(downloadId)
+                val baseDir = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
+                java.io.File(baseDir, downloadId).deleteRecursively()
+                java.io.File(baseDir, "torrent-$downloadId").deleteRecursively()
                 HistoryStore.removeRecordById(context, downloadId)
                 DownloadNotificationHelper.cancel(context, notificationId)
             }

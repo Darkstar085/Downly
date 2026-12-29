@@ -58,6 +58,9 @@ internal class UpdateReleaseClient(
                 json.decodeFromString<UpdateManifest>(it.readText())
             }
             if (!UpdateVersioning.isNewerVersion(currentVersion, manifest.version)) return null
+            if (!manifest.download_url.startsWith("https://", ignoreCase = true)) {
+                throw IOException("Manifest download URL must use HTTPS")
+            }
             val safeFileName = runCatching {
                 URLDecoder.decode(
                     URL(manifest.download_url).path.substringAfterLast('/'),
@@ -157,13 +160,14 @@ internal class UpdateReleaseClient(
                     ) &&
                     it.digest?.startsWith("sha256:", ignoreCase = true) == true
         } ?: return null
+        val safeFileName = com.sipun.downly.utils.sanitizeFileName(asset.name, "downly-update.apk")
         return AppUpdate(
             tag = tagName,
             version = version,
             name = name.ifBlank { "Downly " + version },
             notes = body.toReleaseNotes(),
             downloadUrl = asset.downloadUrl,
-            fileName = asset.name,
+            fileName = safeFileName,
             size = asset.size,
             digest = asset.digest.orEmpty(),
             releaseDate = publishedAt?.let(UpdateVersioning::formatReleaseDate)

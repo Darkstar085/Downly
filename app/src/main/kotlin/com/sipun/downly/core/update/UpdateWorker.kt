@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.io.File
 import java.io.FileOutputStream
@@ -43,6 +44,7 @@ class UpdateDownloadWorker(
         const val PROGRESS_DOWNLOADED = "downloaded_bytes"
         const val PROGRESS_TOTAL = "total_bytes"
         const val PROGRESS_PERCENT = "percent"
+        private const val MAX_UPDATE_BYTES = 200L * 1024L * 1024L
     }
 
     override suspend fun doWork(): Result {
@@ -81,6 +83,9 @@ class UpdateDownloadWorker(
 
             UpdateNotificationHelper.showUpdateReady(applicationContext, tag, apk)
             Result.success()
+        } catch (cancel: CancellationException) {
+            partial.delete()
+            throw cancel
         } catch (_: IntegrityException) {
             partial.delete()
             apk.delete()
@@ -90,7 +95,7 @@ class UpdateDownloadWorker(
             partial.delete()
             apk.delete()
             UpdateNotificationHelper.showDownloadFailed(applicationContext)
-            Result.retry()
+            Result.failure()
         }
     }
 
@@ -149,6 +154,10 @@ class UpdateDownloadWorker(
             }
 
             val total = connection.contentLengthLong.takeIf { it > 0L } ?: expectedTotal
+            if (total > MAX_UPDATE_BYTES) {
+                throw IllegalStateException("Update file exceeds maximum allowed size")
+            }
+            val limit = if (expectedTotal > 0L) minOf(MAX_UPDATE_BYTES, expectedTotal + 1024L * 1024L) else MAX_UPDATE_BYTES
             var downloaded = 0L
             var lastReportedBytes = 0L
             var lastReportedAt = 0L
@@ -159,8 +168,11 @@ class UpdateDownloadWorker(
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
-                        output.write(buffer, 0, read)
                         downloaded += read
+                        if (downloaded > limit) {
+                            throw IllegalStateException("Update file exceeded expected size limit")
+                        }
+                        output.write(buffer, 0, read)
 
                         val now = System.currentTimeMillis()
                         if (

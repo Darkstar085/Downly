@@ -43,15 +43,12 @@ object RuntimeBundleInstaller {
         }
         if (!root.exists() && !root.mkdirs()) throw IOException("Cannot create Libraries directory")
 
-        val release = try {
-            latestReleaseAsset()
-        } catch (error: IOException) {
-            findValidInstalledVersion(root)?.let {
-                processInstalledDirectory = it
-                return it
-            }
-            throw error
+        findValidInstalledVersion(root)?.let { localInstalled ->
+            processInstalledDirectory = localInstalled
+            return localInstalled
         }
+
+        val release = latestReleaseAsset()
         val (assetName, downloadUrl, expectedDigest) = release
         val versionDirectoryName = assetName.removeSuffix(".zip")
         val installed = File(root, versionDirectoryName)
@@ -201,18 +198,23 @@ object RuntimeBundleInstaller {
                 FileOutputStream(destination).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
+                    var lastReportedAt = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         if (total > MAX_BUNDLE_BYTES) throw IOException("Libraries archive exceeds size limit")
                         output.write(buffer, 0, count)
-                        onProgress(
-                            if (expectedBytes > 0L) (total.toFloat() / expectedBytes.toFloat()).coerceIn(
-                                0f,
-                                1f
-                            ) * 0.85f else null
-                        )
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportedAt >= 200L) {
+                            lastReportedAt = now
+                            onProgress(
+                                if (expectedBytes > 0L) (total.toFloat() / expectedBytes.toFloat()).coerceIn(
+                                    0f,
+                                    1f
+                                ) * 0.85f else null
+                            )
+                        }
                     }
                     output.fd.sync()
                 }
