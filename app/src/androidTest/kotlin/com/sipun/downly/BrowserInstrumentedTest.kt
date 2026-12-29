@@ -1,5 +1,8 @@
 package com.sipun.downly
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sipun.downly.browser.BookmarkFolder
 import com.sipun.downly.browser.BrowserBookmark
+import com.sipun.downly.browser.BrowserSession
 import com.sipun.downly.browser.BrowserStore
 import com.sipun.downly.presentation.screens.BrowserScreen
 import com.sipun.downly.presentation.theme.DownlyTheme
@@ -421,5 +425,62 @@ class BrowserInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Back").performClick()
         assertTrue(exitedHome)
+    }
+
+    @Test
+    fun browserSessionPreservesTabsAcrossScreenExitAndSupportsCloseAll() {
+        val session = BrowserSession()
+        var showBrowser by mutableStateOf(true)
+        var exitedHome = false
+
+        composeRule.setContent {
+            DownlyTheme(darkTheme = true, liquidGlass = true) {
+                if (showBrowser) {
+                    BrowserScreen(
+                        liquidGlass = true,
+                        session = session,
+                        onBackToHome = { exitedHome = true },
+                        onFetchInHome = { showBrowser = false },
+                        onQueueMedia = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("1").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("New tab").fetchSemanticsNodes().size >= 2
+        }
+        composeRule.onAllNodesWithText("New tab")[1].performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.runOnIdle { showBrowser = false }
+        composeRule.waitForIdle()
+        assertEquals(2, session.tabs.size)
+
+        composeRule.runOnIdle { showBrowser = true }
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("2").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Close all").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Close all").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("1").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, session.tabs.size)
+
+        composeRule.onNodeWithContentDescription("Browser menu").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Exit & close all tabs").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Exit & close all tabs").performClick()
+        assertTrue(exitedHome)
+        assertEquals(1, session.tabs.size)
     }
 }

@@ -342,4 +342,52 @@ class BrowserLogicTest {
             assertTrue("Expected $id before mega-lists", ids.indexOf(id) in 0 until megaIndex)
         }
     }
+
+    @Test
+    fun parseLinkProbeJsonHandlesQuotedJsonFallbacksAndImages() {
+        val raw = "\"{\\\"href\\\":\\\"https://example.com/file\\\",\\\"text\\\":\\\"  Download\\n  Now  \\\",\\\"img\\\":\\\"https://example.com/p.png\\\"}\""
+        val parsed = parseLinkProbeJson(raw, fallbackUrl = "")
+        assertNotNull(parsed)
+        assertEquals("https://example.com/file", parsed!!.url)
+        assertEquals("Download Now", parsed.text)
+        assertEquals("https://example.com/p.png", parsed.imageUrl)
+
+        val fallback = parseLinkProbeJson("null", fallbackUrl = "https://fallback.example/item")
+        assertNotNull(fallback)
+        assertEquals("https://fallback.example/item", fallback!!.url)
+        assertEquals("", fallback.text)
+
+        val imageOnly = parseLinkProbeJson("{bad", fallbackUrl = "", fallbackImageUrl = "https://img.example/a.jpg")
+        assertNotNull(imageOnly)
+        assertEquals("https://img.example/a.jpg", imageOnly!!.url)
+        assertEquals("https://img.example/a.jpg", imageOnly.imageUrl)
+
+        assertNull(parseLinkProbeJson("null", fallbackUrl = "", fallbackImageUrl = ""))
+    }
+
+    @Test
+    fun browserSessionKeepsTabsOnDetachAndResetsOnCloseAll() {
+        val session = BrowserSession("https://example.com")
+        val firstId = session.activeTabId
+        val second = BrowserTab(url = "https://second.example", title = "Second", incognito = true)
+        session.tabs = session.tabs + second
+        session.activeTabId = second.id
+
+        session.detachAllWebViews()
+        assertEquals(2, session.tabs.size)
+        assertEquals(second.id, session.activeTabId)
+
+        session.closeTab(second.id)
+        assertEquals(1, session.tabs.size)
+        assertEquals(firstId, session.activeTabId)
+
+        val third = BrowserTab(url = "https://third.example", title = "Third")
+        session.tabs = session.tabs + third
+        session.activeTabId = third.id
+
+        session.closeAllTabs()
+        assertEquals(1, session.tabs.size)
+        assertEquals("", session.activeTab().url)
+        assertFalse(session.activeTab().incognito)
+    }
 }

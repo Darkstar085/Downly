@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -269,6 +270,10 @@ fun DownlyApp(
 
     val backdrop = rememberGlassBackdrop()
     val overlayHost = remember { GlassOverlayHost() }
+    val browserSession = remember { com.sipun.downly.browser.BrowserSession() }
+    DisposableEffect(browserSession) {
+        onDispose { browserSession.dispose() }
+    }
     DownlyTheme(
         darkTheme = darkTheme,
         dynamicColor = state.dynamicColor,
@@ -439,6 +444,7 @@ fun DownlyApp(
                                 )
                                 7 -> BrowserScreen(
                                     liquidGlass = state.liquidGlass,
+                                    session = browserSession,
                                     onBackToHome = { vm.setTab(0) },
                                     onFetchInHome = { vm.openUrlInHome(it) },
                                     onQueueMedia = { vm.queueMediaFromBrowser(it) },
