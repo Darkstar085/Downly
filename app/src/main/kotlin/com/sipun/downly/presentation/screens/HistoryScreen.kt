@@ -407,21 +407,8 @@ fun DownloadCard(
     val audio = isAudioRecord(record)
     val fileName =
         record.filePath?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: record.title
-    var showCompletedMessage by remember(record.id, record.status) {
-        mutableStateOf(record.status == DownloadStatus.COMPLETE)
-    }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deleteStorageFile by remember { mutableStateOf(false) }
-
-    LaunchedEffect(record.id, record.status) {
-        if (record.status == DownloadStatus.COMPLETE) {
-            showCompletedMessage = true
-            delay(5_000)
-            showCompletedMessage = false
-        } else {
-            showCompletedMessage = false
-        }
-    }
 
     val details by produceState(
         initialValue = MediaCardDetails(),

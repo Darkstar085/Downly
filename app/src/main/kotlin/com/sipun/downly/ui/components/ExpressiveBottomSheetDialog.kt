@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
@@ -105,6 +106,7 @@ fun ExpressiveBottomSheetDialog(
                         dismissText,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -117,6 +119,7 @@ fun ExpressiveBottomSheetDialog(
                         confirmText,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }

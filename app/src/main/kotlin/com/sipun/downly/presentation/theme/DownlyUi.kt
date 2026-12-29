@@ -51,14 +51,6 @@ fun downlyCardBorder(selected: Boolean = false): BorderStroke {
 }
 
 @Composable
-fun Modifier.downlyDialogBorder(): Modifier {
-    return border(
-        rememberGlassCardBorderStroke(false),
-        DownlyUiShapes.dialog
-    )
-}
-
-@Composable
 fun DownlyConcentricButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

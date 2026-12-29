@@ -259,12 +259,16 @@ fun DownlyApp(
 
     val view = androidx.compose.ui.platform.LocalView.current
     if (!view.isInEditMode) {
-        val window = (view.context as android.app.Activity).window
+        val window = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>()
+            .firstOrNull()?.window
         androidx.compose.runtime.SideEffect {
-            androidx.core.view.WindowCompat.getInsetsController(
-                window,
-                view
-            ).isAppearanceLightStatusBars = !darkTheme
+            if (window != null) {
+                androidx.core.view.WindowCompat.getInsetsController(
+                    window,
+                    view
+                ).isAppearanceLightStatusBars = !darkTheme
+            }
         }
     }
 
@@ -498,8 +502,20 @@ fun DownlyApp(
             val ext = prompt.fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
             val catInfo = com.sipun.downly.utils.resolveFileCategory(ext, "", prompt.mode)
             val targetFolder = catInfo.folderPath
-            val details = remember(prompt.existingUri, prompt.fileName) {
-                loadExistingMediaDetails(context, prompt.existingUri, prompt.fileName)
+            val details by produceState(
+                initialValue = ExistingMediaDetails(
+                    name = prompt.fileName,
+                    mimeType = "",
+                    sizeBytes = null,
+                    modifiedMillis = null,
+                    durationMillis = null
+                ),
+                prompt.existingUri,
+                prompt.fileName
+            ) {
+                value = withContext(Dispatchers.IO) {
+                    loadExistingMediaDetails(context, prompt.existingUri, prompt.fileName)
+                }
             }
             val isAudio = prompt.mode == MediaMode.AUDIO
             val duration = formatMediaDuration(details.durationMillis)

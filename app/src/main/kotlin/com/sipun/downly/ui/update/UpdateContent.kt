@@ -51,7 +51,6 @@ import com.sipun.downly.core.update.UpdateManager
 import com.sipun.downly.presentation.theme.DownlyConcentricButton
 import com.sipun.downly.presentation.theme.DownlyGlassDialogOverlay
 import com.sipun.downly.presentation.theme.DownlyUiShapes
-import com.sipun.downly.presentation.theme.downlyDialogBorder
 import com.sipun.downly.ui.components.DownloadProgressDialog
 import com.sipun.downly.ui.components.UpdateDialog
 import com.sipun.downly.ui.components.UpdatePermissionDialog
@@ -166,6 +165,8 @@ fun UpdateContent(
             }
             if (latest != null) {
                 UpdateManager.savePendingUpdate(context, latest)
+                showNoUpdate = false
+                updateCheckFailed = false
                 pendingUpdate = latest
                 downloadedUpdate = withContext(Dispatchers.IO) {
                     UpdateManager.getDownloadedUpdate(context)
@@ -192,6 +193,8 @@ fun UpdateContent(
             UpdateManager.getValidatedPendingUpdate(context)
         }
         if (latest != null) {
+            showNoUpdate = false
+            updateCheckFailed = false
             pendingUpdate = latest
             downloadedUpdate = withContext(Dispatchers.IO) {
                 UpdateManager.getDownloadedUpdate(context)

@@ -1702,7 +1702,7 @@ private fun AdvancedDownloadSettingsSheetContent(
                             speedTag = if (isDirectFile) "Re-encode" else null
                         ) { onSettingsChange(settings.copy(videoFps = it)) }
                     }
-                    if (isDirectFile && (settings.videoCodec != "Auto" || defaults.videoCodec != "ASK" || settings.videoFps != "Original")) {
+                    if (isDirectFile && (settings.videoCodec != "Auto" || defaults.videoCodec != "ASK" || settings.videoFps != "Original" || defaults.videoFps != "ASK")) {
                         SettingRow(
                             "Quality (CRF)",
                             settings.videoQuality,

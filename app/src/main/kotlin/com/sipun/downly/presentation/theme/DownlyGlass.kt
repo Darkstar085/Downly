@@ -56,7 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -103,14 +103,14 @@ val LocalInsideGlassBackdrop = staticCompositionLocalOf { false }
 val LocalIsHighContrastDarkTheme = staticCompositionLocalOf { false }
 
 class GlassOverlayHost {
-    internal val entries = mutableStateMapOf<Any, @Composable () -> Unit>()
+    internal val entries = mutableStateListOf<Pair<Any, @Composable () -> Unit>>()
 }
 
 val LocalGlassOverlayHost = compositionLocalOf<GlassOverlayHost?> { null }
 
 @Composable
 fun GlassOverlayLayer(host: GlassOverlayHost) {
-    host.entries.values.forEach { content ->
+    host.entries.forEach { (_, content) ->
         content()
     }
 }
@@ -125,8 +125,8 @@ private fun HostGlassOverlay(content: @Composable () -> Unit) {
     val key = remember { Any() }
     val latestContent = rememberUpdatedState(content)
     DisposableEffect(host, key) {
-        host.entries[key] = { latestContent.value() }
-        onDispose { host.entries.remove(key) }
+        host.entries.add(key to { latestContent.value() })
+        onDispose { host.entries.removeAll { it.first === key } }
     }
 }
 

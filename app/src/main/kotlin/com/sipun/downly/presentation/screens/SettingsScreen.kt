@@ -129,7 +129,6 @@ import com.sipun.downly.presentation.theme.DownlySwitch
 import com.sipun.downly.presentation.theme.DownlyUiShapes
 import com.sipun.downly.presentation.theme.contrastContentColor
 import com.sipun.downly.presentation.theme.downlyCardBorder
-import com.sipun.downly.presentation.theme.downlyDialogBorder
 import com.sipun.downly.presentation.theme.parseAccentColor
 import com.sipun.downly.presentation.theme.rememberGlassCardBorderStroke
 import com.sipun.downly.presentation.theme.rememberGlassCardTint
@@ -591,6 +590,7 @@ fun AppearanceScreen(
                         else R.string.dynamic_color_unavailable
                     ),
                     enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    onClick = { vm.setDynamicColor(!state.dynamicColor) },
                     trailing = {
                         DownlySwitch(
                             checked = state.dynamicColor,
