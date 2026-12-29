@@ -390,4 +390,27 @@ class BrowserLogicTest {
         assertEquals("", session.activeTab().url)
         assertFalse(session.activeTab().incognito)
     }
+
+    @Test
+    fun adBlockEngineKeepsCosmeticExceptionsAndRejectsBadSelectors() {
+        val rules = listOf(
+            "~www.example.com##.nag-overlay",
+            "##^script:has-text(ad)",
+            "##?div:matches-path(/ads)"
+        )
+        val engine = AdBlockEngine.parse(listOf(rules.asSequence()))
+        assertFalse(engine.buildCosmeticSelectors("https://www.example.com/page").contains(".nag-overlay"))
+        assertTrue(engine.buildCosmeticSelectors("https://other.example/page").contains(".nag-overlay"))
+        assertTrue(engine.buildCosmeticSelectors("https://other.example/page").none { it.startsWith("^") || it.startsWith("?") })
+    }
+
+    @Test
+    fun adBlockEngineDoesNotTurnExcessAllowRulesIntoBlockRules() {
+        val allows = (1..4100).map { "@@/allow-only-$it.js\$script" }
+        val engine = AdBlockEngine.parse(listOf(allows.asSequence()))
+        assertEquals(
+            AdBlockDecision.ALLOWED,
+            engine.evaluate("https://cdn.example/allow-only-4050.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
+        )
+    }
 }

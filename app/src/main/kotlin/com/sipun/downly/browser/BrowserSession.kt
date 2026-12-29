@@ -81,7 +81,7 @@ class BrowserSession(initialUrl: String = "") {
         webViews.remove(id)?.let(::destroyWebView)
         callbacks.remove(id)
         val remaining = tabs.filterNot { it.id == id }
-        if (closing?.incognito == true && remaining.none { it.incognito }) {
+        if (closing?.incognito == true && remaining.isEmpty()) {
             clearIncognitoData()
         }
         if (remaining.isEmpty()) {
@@ -97,22 +97,22 @@ class BrowserSession(initialUrl: String = "") {
     }
 
     fun closeAllTabs() {
-        val hadIncognito = tabs.any { it.incognito }
+        val hadOnlyIncognito = tabs.isNotEmpty() && tabs.all { it.incognito }
         webViews.values.forEach(::destroyWebView)
         webViews.clear()
         callbacks.clear()
-        if (hadIncognito) clearIncognitoData()
+        if (hadOnlyIncognito) clearIncognitoData()
         val fresh = BrowserTab()
         tabs = listOf(fresh)
         activeTabId = fresh.id
     }
 
     fun dispose() {
-        val hadIncognito = tabs.any { it.incognito }
+        val hadOnlyIncognito = tabs.isNotEmpty() && tabs.all { it.incognito }
         webViews.values.forEach(::destroyWebView)
         webViews.clear()
         callbacks.clear()
-        if (hadIncognito) clearIncognitoData()
+        if (hadOnlyIncognito) clearIncognitoData()
     }
 }
 

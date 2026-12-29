@@ -552,15 +552,21 @@ internal class AdBlockEngine private constructor(
                             } else {
                                 var anyInclude = false
                                 var anyExclude = false
-                                domainsPart.split(',').map { it.trim().lowercase(Locale.ROOT).removePrefix("www.") }
+                                domainsPart.split(',').map { it.trim().lowercase(Locale.ROOT) }
                                     .filter { it.isNotBlank() }
-                                    .forEach { d ->
-                                        if (d.startsWith("~") && d.length > 1) {
-                                            domainCosmeticExceptions.getOrPut(d.substring(1)) { ArrayList() }.add(selector)
-                                            anyExclude = true
-                                        } else if (!d.startsWith("~")) {
-                                            domainCosmetic.getOrPut(d) { ArrayList() }.add(selector)
-                                            anyInclude = true
+                                    .forEach { rawDomain ->
+                                        if (rawDomain.startsWith("~") && rawDomain.length > 1) {
+                                            val clean = rawDomain.substring(1).removePrefix("www.")
+                                            if (clean.isNotBlank()) {
+                                                domainCosmeticExceptions.getOrPut(clean) { ArrayList() }.add(selector)
+                                                anyExclude = true
+                                            }
+                                        } else if (!rawDomain.startsWith("~")) {
+                                            val clean = rawDomain.removePrefix("www.")
+                                            if (clean.isNotBlank()) {
+                                                domainCosmetic.getOrPut(clean) { ArrayList() }.add(selector)
+                                                anyInclude = true
+                                            }
                                         }
                                     }
                                 if (!anyInclude && anyExclude && globalCosmetic.size < MAX_GLOBAL_COSMETIC) {
@@ -597,7 +603,7 @@ internal class AdBlockEngine private constructor(
                         isPopupOnly -> popupBlockRules += rule
                         anchorHost != null && isException -> allowedHostRules.getOrPut(anchorHost) { ArrayList() }.add(rule)
                         anchorHost != null -> blockedHostRules.getOrPut(anchorHost) { ArrayList() }.add(rule)
-                        isException && genericAllowRules.size < MAX_GENERIC_RULES -> genericAllowRules += rule
+                        isException -> if (genericAllowRules.size < MAX_GENERIC_RULES) genericAllowRules += rule else continue
                         genericBlockRules.size < MAX_GENERIC_RULES -> genericBlockRules += rule
                         else -> continue
                     }
@@ -804,9 +810,12 @@ internal class AdBlockEngine private constructor(
         private fun isSafeCssSelector(selector: String): Boolean =
             selector.isNotBlank() && selector.length <= 240 &&
                 !selector.contains('{') && !selector.contains('}') &&
+                !selector.startsWith('^') && !selector.startsWith('?') &&
                 !selector.contains(":has-text(") && !selector.contains(":xpath(") &&
                 !selector.contains(":-abp-") && !selector.contains(":upward(") &&
-                !selector.contains(":remove(") && !selector.contains(":style(")
+                !selector.contains(":remove(") && !selector.contains(":style(") &&
+                !selector.contains(":matches-path(") && !selector.contains(":min-text-length(") &&
+                !selector.contains(":watch-attr(")
 
         private fun findMatchingHost(host: String, set: Set<String>): String? {
             if (set.isEmpty()) return null

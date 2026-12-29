@@ -243,7 +243,9 @@ object BrowserAdBlocker {
 
     fun extractHost(url: String): String? = AdBlockEngine.extractHost(url)
 
-    internal fun rebuildNow(context: Context): Pair<Int, Int> {
+    private val rebuildLock = Any()
+
+    internal fun rebuildNow(context: Context): Pair<Int, Int> = synchronized(rebuildLock) {
         val lists = BrowserStore.readFilterLists(context)
         val enabledFiles = lists.filter { it.enabled }.map { BrowserStore.filterListFile(context, it.id) }.filter { it.isFile && it.length() > 0L }
         val manual = BrowserStore.readManualFilters(context)
@@ -259,7 +261,7 @@ object BrowserAdBlocker {
         compiledEngine = engine
         activeRuleCount = engine.ruleCount
         activeListCount = lists.count { it.enabled }
-        return activeListCount to activeRuleCount
+        activeListCount to activeRuleCount
     }
 
     internal fun downloadList(context: Context, source: FilterListSource): FilterListSource {
@@ -318,15 +320,25 @@ object BrowserAdBlocker {
     }
 
     internal fun refreshAllLists(context: Context, onlyMissing: Boolean = false): List<FilterListSource> {
-        val current = BrowserStore.readFilterLists(context)
-        val updated = current.map { item ->
+        val initial = BrowserStore.readFilterLists(context)
+        val downloadedById = initial.mapNotNull { item ->
             val file = BrowserStore.filterListFile(context, item.id)
             val missing = !file.isFile || file.length() == 0L
-            if (item.enabled && (!onlyMissing || missing)) downloadList(context, item) else item
+            if (item.enabled && (!onlyMissing || missing)) {
+                item.id to downloadList(context, item)
+            } else null
+        }.toMap()
+        val merged = synchronized(rebuildLock) {
+            val latest = BrowserStore.readFilterLists(context)
+            val next = latest.map { item ->
+                val fresh = downloadedById[item.id] ?: return@map item
+                fresh.copy(enabled = item.enabled, title = item.title.ifBlank { fresh.title })
+            }
+            BrowserStore.writeFilterLists(context, next)
+            next
         }
-        BrowserStore.writeFilterLists(context, updated)
         rebuildNow(context)
-        return updated
+        return merged
     }
 
     internal fun buildCosmeticJs(pageUrl: String?): String {

@@ -533,6 +533,7 @@ fun BrowserScreen(
     fun goHome() {
         webViews.remove(activeTab.id)?.let(session::destroyWebView)
         session.callbacks.remove(activeTab.id)
+        resourceLogs.remove(activeTab.id)
         editingUrl = false
         urlInput = ""
         homeQuery = ""
@@ -553,10 +554,12 @@ fun BrowserScreen(
     }
 
     fun closeTab(id: String) {
+        resourceLogs.remove(id)
         session.closeTab(id)
     }
 
     fun closeAllTabs() {
+        resourceLogs.clear()
         session.closeAllTabs()
         editingUrl = false
         findVisible = false
@@ -720,12 +723,9 @@ fun BrowserScreen(
                             },
                             update = { target ->
                                 val desiredUa = if (activeTab.desktopMode) DESKTOP_USER_AGENT else null
-                                if (activeTab.desktopMode && target.settings.userAgentString != desiredUa) {
+                                if (target.settings.userAgentString != desiredUa) {
                                     target.settings.userAgentString = desiredUa
                                     if (activeTab.url.isNotBlank()) target.reload()
-                                }
-                                if (activeTab.url.isNotBlank() && target.url.isNullOrBlank()) {
-                                    target.loadUrl(activeTab.url)
                                 }
                             },
                             onRelease = { view ->
@@ -2975,9 +2975,8 @@ private fun getOrCreateWebView(
         var lastTouchX = 0f
         var lastTouchY = 0f
         setBackgroundColor(backgroundColor)
-        CookieManager.getInstance().setAcceptCookie(!tab.incognito)
         settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
+        settings.domStorageEnabled = !tab.incognito
         settings.mediaPlaybackRequiresUserGesture = false
         settings.setSupportMultipleWindows(true)
         settings.javaScriptCanOpenWindowsAutomatically = false
@@ -3076,7 +3075,7 @@ private fun getOrCreateWebView(
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                if (callbacks.isAdBlockEnabled() && !isUserGesture) {
+                if (callbacks.isAdBlockEnabled() && !isUserGesture && !BrowserAdBlocker.isHostAllowlisted(view?.url, callbacks.allowlist())) {
                     callbacks.onTabUpdate { copy(blockedCount = blockedCount + 1) }
                     return false
                 }
@@ -3141,7 +3140,13 @@ private fun getOrCreateWebView(
                     callbacks.onMagnet(url)
                     return true
                 }
-                if (url.startsWith("http://") || url.startsWith("https://")) return false
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    if (BrowserAdBlocker.isBlocked(url, view?.url, callbacks.isAdBlockEnabled(), callbacks.allowlist(), isMainFrame = true)) {
+                        callbacks.onTabUpdate { copy(blockedCount = blockedCount + 1) }
+                        return true
+                    }
+                    return false
+                }
                 return true
             }
 
@@ -3193,12 +3198,16 @@ private fun getOrCreateWebView(
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val prevBase = currentPageUrl.substringBefore('#')
+                val nextBase = url.orEmpty().substringBefore('#')
+                val pageChanged = nextBase.isNotBlank() && prevBase != nextBase
                 if (!url.isNullOrBlank()) currentPageUrl = url
                 applyCosmeticAdFilter(view, url)
                 callbacks.onTabUpdate {
                     copy(
                         url = url.orEmpty(),
                         loading = true,
+                        detectedMedia = if (pageChanged) emptyList() else detectedMedia,
                         canGoBack = view?.canGoBack() == true,
                         canGoForward = view?.canGoForward() == true
                     )
