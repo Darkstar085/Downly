@@ -413,4 +413,16 @@ class BrowserLogicTest {
             engine.evaluate("https://cdn.example/allow-only-4050.js", "https://news.site", AdBlockResourceType.SCRIPT).decision
         )
     }
+
+    @Test
+    fun userAgentReloadCheckPreventsInfiniteLoopOnDefaultMobileUa() {
+        val defaultMobileUa = "Mozilla/5.0 (Linux; Android 15; SM-S918B) AppleWebKit/537.36 Mobile Safari/537.36"
+        val desktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        assertFalse(com.sipun.downly.presentation.screens.shouldReloadForUserAgent(defaultMobileUa, desktopMode = false))
+        assertFalse(com.sipun.downly.presentation.screens.shouldReloadForUserAgent(null, desktopMode = false))
+        assertTrue(com.sipun.downly.presentation.screens.shouldReloadForUserAgent(defaultMobileUa, desktopMode = true))
+        assertFalse(com.sipun.downly.presentation.screens.shouldReloadForUserAgent(desktopUa, desktopMode = true))
+        assertTrue(com.sipun.downly.presentation.screens.shouldReloadForUserAgent(desktopUa, desktopMode = false))
+    }
 }

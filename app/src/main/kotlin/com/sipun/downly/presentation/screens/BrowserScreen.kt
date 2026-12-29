@@ -190,6 +190,9 @@ import kotlin.math.roundToInt
 private const val DESKTOP_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+internal fun shouldReloadForUserAgent(currentUserAgent: String?, desktopMode: Boolean): Boolean =
+    (currentUserAgent == DESKTOP_USER_AGENT) != desktopMode
+
 private const val DOM_MEDIA_PROBE_JS = """
 (function() {
   var found = [];
@@ -722,9 +725,8 @@ fun BrowserScreen(
                                 )
                             },
                             update = { target ->
-                                val desiredUa = if (activeTab.desktopMode) DESKTOP_USER_AGENT else null
-                                if (target.settings.userAgentString != desiredUa) {
-                                    target.settings.userAgentString = desiredUa
+                                if (shouldReloadForUserAgent(target.settings.userAgentString, activeTab.desktopMode)) {
+                                    target.settings.userAgentString = if (activeTab.desktopMode) DESKTOP_USER_AGENT else null
                                     if (activeTab.url.isNotBlank()) target.reload()
                                 }
                             },
