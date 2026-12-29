@@ -1246,13 +1246,14 @@ class DownlyViewModel : ViewModel() {
                 val finalStagedFiles = stageDir.walkTopDown().filter { it.isFile }.toList()
                 val isSingleFile = finalStagedFiles.size == 1
                 val publishedPaths = mutableListOf<String>()
+                var anyCopyFailed = false
                 if (isSingleFile) {
                     if (!torrentsRoot.exists()) torrentsRoot.mkdirs()
                     val file = finalStagedFiles.first()
                     val dest = File(torrentsRoot, file.name)
                     if (dest.exists()) dest.delete()
                     val moved = runCatching { file.copyTo(dest, overwrite = true); file.delete(); true }.getOrDefault(false)
-                    if (moved) publishedPaths += dest.absolutePath
+                    if (moved) publishedPaths += dest.absolutePath else anyCopyFailed = true
                 } else {
                     if (!targetDir.exists()) targetDir.mkdirs()
                     finalStagedFiles.forEach { file ->
@@ -1261,8 +1262,14 @@ class DownlyViewModel : ViewModel() {
                         dest.parentFile?.mkdirs()
                         if (dest.exists()) dest.delete()
                         val moved = runCatching { file.copyTo(dest, overwrite = true); file.delete(); true }.getOrDefault(false)
-                        if (moved) publishedPaths += dest.absolutePath
+                        if (moved) publishedPaths += dest.absolutePath else anyCopyFailed = true
                     }
+                }
+                if (publishedPaths.isEmpty() || anyCopyFailed) {
+                    val err = "Could not save torrent files to Downloads"
+                    DownloadNotificationHelper.showFailed(context, notifId, record.title, err)
+                    setRecord(record.id) { copy(status = DownloadStatus.FAILED, detail = err) }
+                    return DownloadStatus.FAILED
                 }
                 val publishedRelPath = if (isSingleFile && publishedPaths.isNotEmpty()) {
                     "Download/Downly/Torrents/${File(publishedPaths.first()).name}"
@@ -1567,9 +1574,10 @@ class DownlyViewModel : ViewModel() {
                 return DownloadStatus.CANCELLED
             }
             val latest = _state.value.history.firstOrNull { it.id == record.id }
+            val consumedWorkPause = DownloadWorkManager.consumePauseRequest(record.id)
+            val consumedLocalPause = pausedIds.remove(record.id)
             val status = when {
-                DownloadWorkManager.consumePauseRequest(record.id) ||
-                        pausedIds.remove(record.id) || latest?.status == DownloadStatus.PAUSED -> DownloadStatus.PAUSED
+                consumedWorkPause || consumedLocalPause || latest?.status == DownloadStatus.PAUSED -> DownloadStatus.PAUSED
 
                 cancelledIds.contains(record.id) || latest?.status == DownloadStatus.CANCELLED ||
                         error is YoutubeDL.CanceledException -> DownloadStatus.CANCELLED
@@ -1924,18 +1932,9 @@ class DownlyViewModel : ViewModel() {
         if (current.status == DownloadStatus.DOWNLOADING) {
             pausedIds.add(record.id)
             appContext?.let { DownloadNotificationHelper.showPaused(it, record.id.hashCode(), record.title, record.id) }
-            setRecord(record.id) { copy(status = DownloadStatus.PAUSED, detail = "Pausing…") }
-            val killedTorrent = activeTorrentProcesses.remove(record.id)?.also { it.destroy() } != null
-            val killedYtdl = YoutubeDL.destroyProcessById(record.id)
-            if (!killedTorrent && !killedYtdl) {
-                pausedIds.remove(record.id)
-                setRecord(record.id) {
-                    copy(
-                        status = DownloadStatus.DOWNLOADING,
-                        detail = "Downloading…"
-                    )
-                }
-            }
+            setRecord(record.id) { copy(status = DownloadStatus.PAUSED, detail = "Paused · tap Resume to continue") }
+            activeTorrentProcesses.remove(record.id)?.destroy()
+            YoutubeDL.destroyProcessById(record.id)
         }
     }
 
@@ -1974,8 +1973,15 @@ class DownlyViewModel : ViewModel() {
     fun cancel(record: DownloadRecord) {
         cancelledIds.add(record.id)
         pausedIds.remove(record.id)
-        appContext?.let { DownloadWorkManager.cancel(it, record.id) }
-        appContext?.let { DownloadNotificationHelper.cancel(it, record.id.hashCode()) }
+        appContext?.let { ctx ->
+            DownloadWorkManager.cancel(ctx, record.id)
+            DownloadNotificationHelper.cancel(ctx, record.id.hashCode())
+            quickWorker.execute {
+                val root = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Downly")
+                File(root, record.id).deleteRecursively()
+                File(root, "torrent-${record.id}").deleteRecursively()
+            }
+        }
         activeTorrentProcesses.remove(record.id)?.destroy()
         YoutubeDL.destroyProcessById(record.id)
         removeDownloadRecord(record.id)
@@ -2010,6 +2016,7 @@ class DownlyViewModel : ViewModel() {
             quickWorker.execute {
                 val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "Downly")
                 File(root, record.id).deleteRecursively()
+                File(root, "torrent-${record.id}").deleteRecursively()
 
                 if (deleteFileFromStorage) {
                     val isTorrent = com.sipun.downly.utils.isMagnetLink(record.url) ||

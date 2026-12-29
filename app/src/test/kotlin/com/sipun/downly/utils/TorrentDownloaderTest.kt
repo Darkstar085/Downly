@@ -38,6 +38,7 @@ class TorrentDownloaderTest {
         assertTrue(args.contains("--bt-save-metadata=true"))
         assertTrue(args.contains("--bt-remove-unselected-file=true"))
         assertTrue(args.contains("--file-allocation=none"))
+        assertFalse(args.contains("--check-certificate=false"))
         assertTrue(args.contains("--seed-time=0"))
         assertTrue(args.contains("--seed-ratio=0.0"))
         assertTrue(args.contains("--bt-prioritize-piece=head,tail"))

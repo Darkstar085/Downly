@@ -733,13 +733,15 @@ fun probeDirectFile(urlStr: String): DirectFileProbe? {
         }
 
         val effectiveExt = finalFileName.substringAfterLast('.', ext).lowercase(Locale.ROOT)
+        val isHtmlOrJson = mimeType.contains("html") || mimeType.contains("json")
+        if (isHtmlOrJson) return null
         val isMimeDirect = mimeType.isNotBlank() && (
                 mimeType.startsWith("application/") ||
                         mimeType.startsWith("image/") ||
                         mimeType.startsWith("audio/") ||
                         mimeType.startsWith("video/") ||
                         mimeType.startsWith("text/")
-                ) && !mimeType.contains("html") && !mimeType.contains("json")
+                )
 
         if (!isExtensionMatch && !isMimeDirect) return null
 

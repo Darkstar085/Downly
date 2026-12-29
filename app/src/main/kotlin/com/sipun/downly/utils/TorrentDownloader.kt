@@ -53,7 +53,6 @@ fun buildAria2cArgs(
     add("--continue=true")
     add("--allow-overwrite=true")
     add("--file-allocation=none")
-    add("--check-certificate=false")
     add("--summary-interval=1")
     add("--console-log-level=notice")
     add("--dht-file-path=$dhtFilePath")
